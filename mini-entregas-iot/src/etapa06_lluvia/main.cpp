@@ -5,9 +5,9 @@
 #include <Arduino.h>
 #include "pines.h"
 
-int UMBRAL = 2500;
+int UMBRAL = 1500;  // medido: seco 0-4, agua 2500-3000; alto para que un dedo seco no lo active
 // En la mayoría de módulos (FC-37 / YL-83) el agua BAJA el valor. Si en el suyo SUBE, pongan false.
-const bool MOJADO_BAJA_EL_VALOR = true;
+const bool MOJADO_BAJA_EL_VALOR = false;  // sensor de 3 pines (S + -): el agua SUBE el valor
 
 int minV = 4095, maxV = 0;
 bool estabaMojado = false;

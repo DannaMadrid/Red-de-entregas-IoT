@@ -11,7 +11,7 @@
 #include <ESP32Servo.h>
 #include "pines.h"
 
-const char* UID_AUTORIZADO = "00 00 00 00";  // el mismo de la etapa 7
+const char* UID_AUTORIZADO = "43 EC 00 2E";  // el mismo de la etapa 7
 
 const int ANGULO_PARE  = 0;    // señal levantada: bloquea la salida
 const int ANGULO_LIBRE = 90;   // señal retirada: el carro puede pasar

@@ -9,7 +9,7 @@
 #include "pines.h"
 
 // Reemplacen por el UID de la tarjeta del carro (formato exacto que imprime el monitor):
-const char* UID_AUTORIZADO = "00 00 00 00";
+const char* UID_AUTORIZADO = "43 EC 00 2E";
 
 MFRC522 rfid(PIN_RFID_SS, PIN_RFID_RST);
 unsigned int lecturas = 0, autorizadas = 0, rechazadas = 0;
