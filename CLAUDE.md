@@ -14,6 +14,18 @@ Todo se registra en una base de datos y se ve en una aplicación web.
   proyecto es la copia en `mBot/proyectoRobot/visionRobot1` (tiene su propio `CLAUDE.md`, léanlo).
 - **No modificar el firmware del mBot**: solo acepta 5 comandos por Bluetooth (`w s a d x`).
 
+## Equipo y reparto (leer si trabajas desde otro PC)
+- Dos personas suben al repo **con la misma cuenta de GitHub** (`DannaMadrid`) desde PCs distintos.
+  Reglas en `README.md` (sección "Trabajar en equipo"): `git config user.name` propio por PC,
+  `git pull` antes de empezar y antes de `push`, nunca `push --force`, `git add` solo de sus carpetas.
+- **Danna:** robot (`mBot/`), ESP32 (`mini-entregas-iot/`), servidor puente (`backend/`), ensayos.
+- **Compañera de web:** `frontend/` y `database/`. Sus guías: `frontend/README.md` y `database/README.md`.
+  Se conecta al servidor con `crearApp({ alRecibirSync })` en `backend/src/index.js` (único archivo
+  de `backend/` que se comparte: coordinar antes de editarlo).
+- **No romper el contrato** (`backend/README.md`): `/api/esp32/sync` y `/api/robot/estado` los usan el
+  ESP32 y el robot; los nombres de estados y eventos son los de `lib/recorrido`.
+- La memoria de Claude es local a cada PC: lo que se decida debe quedar escrito aquí o en los README.
+
 ## Mapa del repo
 | Carpeta | Qué hay | Estado |
 |---|---|---|
@@ -21,12 +33,13 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 | `mini-entregas-iot/include/pines.h` | Mapa de pines (única fuente) | Vigente |
 | `mini-entregas-iot/include/ajustes.h` | Umbrales, UID RFID, ángulos del servo | Calibrar fotoceldas (están en 2000) |
 | `mini-entregas-iot/lib/recorrido/` | Máquina de estados de la ronda, C++ puro | 63/63 pruebas (`pruebas_pc/prueba_recorrido.cpp`, g++) |
-| `mini-entregas-iot/src/integrado/` | `env:integrado`: todo el sistema + WiFi (tarea en núcleo 0 → `POST /api/esp32/sync`) | Compila (2026-11-26); falta ensayo real |
+| `mini-entregas-iot/src/integrado/` | `env:integrado`: todo el sistema + WiFi (tarea en núcleo 0 → `POST /api/esp32/sync`) | Probado con el ESP32 real (2026-11-26): WiFi + comandos por Serial; faltan los sensores reales en la maqueta |
 | `mini-entregas-iot/lib/enlace/` | Cola de eventos (32) + JSON del sync + ack, C++ puro | 44/44 pruebas (`pruebas_pc/prueba_enlace.cpp`) |
 | `mBot/proyectoRobot/visionRobot1/` | Robot: Python 3.11 (venv en `mBot/proyectoRobot/visionRobot1/.venv`, el que tiene TensorFlow/Keras; `mBot/proyectoRobot/.venv` NO sirve para la CNN), OpenCV + CNN de señales, Bluetooth | Copia de IOT con PARE condicionado (ver abajo) |
-| `backend/` | Servidor puente Node + Express 5 (en memoria), contrato en su README, simulador del ESP32 | 16/16 pruebas (`npm test`); falta probar con el robot y el ESP32 reales |
-| `database/`, `frontend/` | Vacías | Por hacer |
-| `docs/`, `simulador/` | **No existen** (el contrato y la máquina JS del plan original nunca se hicieron) | Por hacer |
+| `README.md` | Vista general, cómo probar sin hardware y reglas de trabajo en equipo | Vigente |
+| `backend/` | Servidor puente Node + Express 5 (en memoria), contrato en su README, simulador del ESP32 (`npm run simular`), enganche `alRecibirSync` | 17/17 pruebas (`npm test`); probado con el ESP32 real y el robot |
+| `database/`, `frontend/` | Solo README con la guía de integración (ejemplo SQLite probado) | Por hacer (compañera de web) |
+| `docs/`, `simulador/` | **No existen**: el contrato está en `backend/README.md` y el simulador en `backend/herramientas/` | — |
 
 ## Hardware y decisiones fijadas
 - Maqueta: cartulina ~100×70 cm, circuito cerrado sentido horario, curvas R=18 cm. Orden: bodega (barrera)

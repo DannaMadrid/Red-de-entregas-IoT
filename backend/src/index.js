@@ -9,6 +9,17 @@ import { esp32Conectado } from "./logica.js";
 import { crearApp } from "./servidor.js";
 
 const PUERTO = Number(process.env.PUERTO ?? 3000);
+
+// ---------------------------------------------------------------------
+//  AQUÍ se conectan la base de datos y Socket.IO (página web).
+//  Ejemplo (ver database/README.md):
+//
+//    import { guardarSync } from "../../database/guardar.js";
+//    const { app, memoria } = crearApp({ alRecibirSync: guardarSync });
+//
+//  Rutas nuevas para la página (historial, métricas) también van aquí,
+//  antes de app.listen:   app.get("/api/rondas", (req, res) => { ... });
+// ---------------------------------------------------------------------
 const { app, memoria } = crearApp();
 
 app.listen(PUERTO, "0.0.0.0", () => {

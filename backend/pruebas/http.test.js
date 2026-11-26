@@ -66,6 +66,47 @@ test("JSON mal formado -> 400 en JSON", async () => {
   assert.ok(r.json.error);
 });
 
+test("alRecibirSync recibe solo los eventos nuevos, y si falla el ESP32 recibe su ack igual", async () => {
+  const llamadas = [];
+  let fallar = false;
+  const { app } = crearApp({
+    registrar: () => {},
+    alRecibirSync: (datos) => {
+      llamadas.push(datos);
+      if (fallar) throw new Error("base de datos caída");
+    },
+  });
+  const otro = await new Promise((listo) => {
+    const s = app.listen(0, "127.0.0.1", () => listo(s));
+  });
+  const url = `http://127.0.0.1:${otro.address().port}/api/esp32/sync`;
+  const enviar = async (cuerpo) => {
+    const r = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo),
+    });
+    return { status: r.status, json: await r.json() };
+  };
+  try {
+    const ev1 = { seq: 1, tipo: "SALIDA", anterior: "EN_BODEGA", nuevo: "SALIDA_AUTORIZADA" };
+    const ev2 = { seq: 2, tipo: "APROXIMACION", estacion: "A" };
+    await enviar({ boot: "z", estado: "APROXIMANDO_A", liberaciones: 1, eventos: [ev1, ev2] });
+    // Reenvío de los mismos (respuesta perdida): no deben llegar de nuevo.
+    await enviar({ boot: "z", estado: "APROXIMANDO_A", liberaciones: 1, eventos: [ev1, ev2] });
+    assert.equal(llamadas.length, 2);
+    assert.deepEqual(llamadas[0].eventosNuevos.map((e) => e.seq), [1, 2]);
+    assert.equal(llamadas[0].eventosNuevos[0].boot, "z");
+    assert.equal(llamadas[0].esp32.estado, "APROXIMANDO_A");
+    assert.equal(typeof llamadas[0].recibidoMs, "number");
+    assert.deepEqual(llamadas[1].eventosNuevos, []);
+    // Si la función lanza un error, el ESP32 recibe su ack de todas formas.
+    fallar = true;
+    const r = await enviar({ boot: "z", estado: "EN_ESTACION_A", liberaciones: 1, eventos: [{ seq: 3, tipo: "LLEGADA" }] });
+    assert.deepEqual(r, { status: 200, json: { ack: 3 } });
+  } finally {
+    otro.close();
+  }
+});
+
 test("si el ESP32 deja de enviar, el robot queda desconectado", async () => {
   ahora += 10_000;
   const robot = await get("/api/robot/estado");
