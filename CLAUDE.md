@@ -78,10 +78,12 @@ Firmware integrado: comandos por Serial `t n x a A 1 b B 2 l c v ?` (ver README 
   Teclas: `i` arrancar, `l` liberar PARE, `r` lluvia/LENTO, `d` DETENERSE, `c` conexión.
 
 ## Plan de ensayo (orden elegido por Danna) — estado al 2026-11-26
-1. mBot con PARE condicionado / LENTO / DETENERSE usando el teclado → código listo, **falta el ensayo físico**.
-2. Estación A → requiere el enlace real: WiFi en el ESP32 (`etapa11_wifi` / firmware integrado con red),
-   servidor puente mínimo en `backend/` (endpoints de sync del ESP32 y del robot, en memoria) y una
-   `FuenteServidor` en el robot que reemplace a `FuenteTeclado`.
+1. mBot con teclado → probado en físico (2026-11-26): Bluetooth, DETENERSE, LENTO y modo sin conexión OK.
+   **Falta el PARE condicionado**: la CNN ve el PARE pero sin el trípode nunca llega a `en_disparo`
+   (no recalibrar `Y_DISPARO` sin el trípode).
+2. Enlace real → **probado sin el mBot (2026-11-26)**: ESP32 real (firmware integrado con WiFi, comandos por
+   Serial) → hotspot → servidor (`backend/`) → robot (`--sistema servidor --salida consola`). Ronda completa
+   con órdenes y liberaciones correctas, 0 eventos perdidos. Falta repetirlo con el mBot y el PARE real.
 3. RFID + servo (barrera). 4. Sensores restantes (lluvia, DHT11/buzzer, display). 5. Todo con la estación B.
 Después: BD (`database/schema.sql`), frontend React (en vivo, historial, métricas) y datos para el artículo.
 
