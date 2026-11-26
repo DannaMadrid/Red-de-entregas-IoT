@@ -17,7 +17,9 @@ float medirCm(uint8_t trig, uint8_t echo) {
   digitalWrite(trig, LOW);
   unsigned long duracion = pulseIn(echo, HIGH, TIMEOUT_US);
   if (duracion == 0) return -1;
-  return duracion * 0.0343f / 2.0f;  // velocidad del sonido ~343 m/s, ida y vuelta
+  float cm = duracion * 0.0343f / 2.0f;  // velocidad del sonido ~343 m/s, ida y vuelta
+  if (cm < 2.0f) return -1;  // el sensor no mide < 2 cm: es ruido de un pin sin sensor
+  return cm;
 }
 
 // Mediana de 5 lecturas: descarta lecturas sueltas erróneas

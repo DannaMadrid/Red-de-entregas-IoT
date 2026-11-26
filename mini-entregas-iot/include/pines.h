@@ -12,9 +12,9 @@ constexpr uint8_t PIN_RFID_SS  = 5;   // pin rotulado "SDA" en el módulo
 constexpr uint8_t PIN_RFID_RST = 27;
 // SCK = 18, MOSI = 23, MISO = 19 -> bus SPI por defecto del ESP32
 
-// Display I2C (OLED SSD1306 a 3.3 V, o LCD 16x2 con módulo I2C a 5 V) 
-constexpr uint8_t PIN_I2C_SDA = 21;
-constexpr uint8_t PIN_I2C_SCL = 22;
+// Display 7 segmentos (1 dígito) a través de un 74HC595, chip a 3.3 V
+constexpr uint8_t PIN_7SEG_DATOS = 21;  // -> pin 14 (DS) del 74HC595
+constexpr uint8_t PIN_7SEG_RELOJ = 22;  // -> pines 11 (SH_CP) Y 12 (ST_CP) del 74HC595, unidos
 
 // Servomotor SG90 (señal "Pare"). Alimentación 5 V externa + GND común NARANJA
 constexpr uint8_t PIN_SERVO = 13;
@@ -24,7 +24,7 @@ constexpr uint8_t PIN_US_A_TRIG   = 25; //CAFE
 constexpr uint8_t PIN_US_A_ECHO   = 34;  // ¡con divisor 1k/2k! (entrada solamente) CAFE
 constexpr uint8_t PIN_LDR_A       = 36;  // VP (ADC1, entrada solamente) BLANCO
 constexpr uint8_t PIN_BTN_A       = 16;  // a GND, INPUT_PULLUP
-constexpr uint8_t PIN_LED_A_ROJO  = 14; //VERDE 
+constexpr uint8_t PIN_LED_A_ROJO  = 12;  // GPIO12: SOLO un LED hacia GND (debe estar en bajo al arrancar) //VERDE
 constexpr uint8_t PIN_LED_A_VERDE = 4; //VERDE
 
 // ---------------- Estación B ----------------
@@ -33,7 +33,7 @@ constexpr uint8_t PIN_US_B_ECHO   = 35;  // ¡con divisor 1k/2k! (entrada solame
 constexpr uint8_t PIN_LDR_B       = 39;  // VN (ADC1, entrada solamente)    blanco
 constexpr uint8_t PIN_BTN_B       = 17;  // a GND, INPUT_PULLUP BLANCO
 constexpr uint8_t PIN_LED_B_ROJO  = 33;
-constexpr uint8_t PIN_LED_B_VERDE = 12;  // GPIO12: SOLO un LED hacia GND (debe estar en bajo al arrancar) //VERDE
+constexpr uint8_t PIN_LED_B_VERDE = 14;  //VERDE
 
 // ---------------- Pista ----------------
 constexpr uint8_t PIN_LLUVIA = 32;       // salida AO del módulo (ADC1), módulo a 3.3 V MORADO

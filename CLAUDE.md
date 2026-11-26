@@ -1,0 +1,88 @@
+# Red de mini-entregas IoT — contexto para Claude Code
+
+Proyecto de la materia Fundamentos de IoT (Universidad de Caldas). Equipo: Danna Madrid y Michel Arenas.
+Un mBot (prestado, firmware sin modificar) sale de una bodega con control de acceso RFID, entrega
+paquetes simbólicos en dos estaciones (A y B), va más lento si "llueve" y vuelve a la bodega.
+Todo se registra en una base de datos y se ve en una aplicación web.
+
+## Cómo trabajar en este repo
+- Responder y comentar el código **en español**. Guiar paso a paso, explicar cada decisión técnica
+  y cómo probarla. No asumir que algo está implementado sin revisarlo en el código.
+- No proponer tecnologías sin evaluar antes las necesidades y los componentes disponibles.
+- Cada cambio se prueba sin hardware primero (pruebas en PC) y luego en la maqueta.
+- **No tocar** `C:\Users\Danna\Desktop\Semestre2026-2\VATR\...` (es otra materia). El robot de este
+  proyecto es la copia en `mBot/proyectoRobot/visionRobot1` (tiene su propio `CLAUDE.md`, léanlo).
+- **No modificar el firmware del mBot**: solo acepta 5 comandos por Bluetooth (`w s a d x`).
+
+## Mapa del repo
+| Carpeta | Qué hay | Estado |
+|---|---|---|
+| `mini-entregas-iot/` | PlatformIO (VS Code), ESP32 DevKit `esp32dev`, framework Arduino | Etapas 00–10 probadas; firmware integrado escrito |
+| `mini-entregas-iot/include/pines.h` | Mapa de pines (única fuente) | Vigente |
+| `mini-entregas-iot/include/ajustes.h` | Umbrales, UID RFID, ángulos del servo | Calibrar fotoceldas (están en 2000) |
+| `mini-entregas-iot/lib/recorrido/` | Máquina de estados de la ronda, C++ puro | 63/63 pruebas (`pruebas_pc/prueba_recorrido.cpp`, g++) |
+| `mini-entregas-iot/src/integrado/` | `env:integrado`: todo el sistema, **sin WiFi** (log por Serial) | Escrito; falta primera compilación/ensayo real |
+| `mBot/proyectoRobot/visionRobot1/` | Robot: Python 3.13 (venv en `mBot/proyectoRobot/.venv`), OpenCV + CNN de señales, Bluetooth | Copia de IOT con PARE condicionado (ver abajo) |
+| `backend/`, `database/`, `frontend/` | Vacías | Por hacer |
+| `docs/`, `simulador/` | **No existen** (el contrato y la máquina JS del plan original nunca se hicieron) | Por hacer |
+
+## Hardware y decisiones fijadas
+- Maqueta: cartulina ~100×70 cm, circuito cerrado sentido horario, curvas R=18 cm. Orden: bodega (barrera)
+  → zona de lluvia → estación A → estación B → regreso a la barrera.
+- Cámara = celular sobre el mBot (DroidCam) mirando el piso; señales impresas **planas sobre la línea**
+  (CNN: PARE, SIGA, VELOCIDAD_60, ZONA_ESCOLAR). La velocidad del mBot = intervalo entre pulsos de avance
+  (perfil ágil: SIGA 0,25 s, VELOCIDAD_60 0,125 s, ZONA_ESCOLAR 0,5 s).
+- Barrera = servo tipo parqueadero: PARE (0°) brazo acostado con la señal sobre la línea; LIBRE (90°) vertical.
+- ESP32 fijo en la bodega (2 protoboards, sin soldar). Display: 7 segmentos de 1 dígito con 74HC595
+  (GPIO 21 datos, 22 reloj, SH_CP y ST_CP unidos), muestra paquetes pendientes. DHT11 + buzzer fijos en la
+  bodega (cadena de frío). Servo con fuente de 5 V aparte y GND común.
+- Sensores analógicos solo en ADC1 (32–39) porque ADC2 no funciona con WiFi.
+
+## Arquitectura acordada
+- Red: el ESP32 y el celular se conectan al **hotspot de Windows de la laptop** (2.4 GHz, laptop = 192.168.137.1). Sin internet.
+- Servidor local en la laptop: **Node.js + Express + Socket.IO**; BD **SQLite con `node:sqlite`** (Node ≥ 22.13);
+  frontend **React + Vite**. (Verificar `node --version` en la laptop antes de empezar.)
+- El **ESP32** lleva la máquina de la ronda y los actuadores, y envía al servidor latido (1 s) + eventos
+  (`boot` + `seq`, reenvío hasta el ack). El **servidor** guarda, calcula la orden y la reparte. El **robot**
+  (Python) consulta al servidor cada ~200 ms y decide su movimiento.
+- Al robot le llegan: `conectado`, `orden`, `liberaciones`, `estado`.
+  - Orden: EN_BODEGA / EN_ESTACION_x → DETENERSE; APROXIMANDO_x o lluvia en la ronda → LENTO; si no NORMAL.
+  - **Liberaciones** (contador, NO booleano): sube en SALIDA (RFID), ENTREGA A y ENTREGA B; el reingreso no
+    libera. En un PARE el robot sigue solo si hay una liberación nueva y la gasta. Un booleano dejaría pasar la
+    barrera bajada al volver.
+  - **Caducidad**: al entrar el ESP32 a EN_BODEGA, APROXIMANDO_x o EN_ESTACION_x, el robot descarta
+    liberaciones no usadas. DETENERSE es respaldo de la cámara y no gasta liberaciones.
+  - Sin conexión: el robot vuelve al PARE original de 3 s (modo degradado).
+
+## Máquina de la ronda (`lib/recorrido`)
+EN_BODEGA →(RFID)→ SALIDA_AUTORIZADA →(ultrasónico A)→ APROXIMANDO_A →(fotocelda A)→ EN_ESTACION_A
+→(pulsador A)→ ENTREGADO_A →(ultrasónico B)→ APROXIMANDO_B →(fotocelda B)→ EN_ESTACION_B →(pulsador B)→
+ENTREGADO_B →(RFID)→ EN_BODEGA.
+Reglas: la barrera sube solo en SALIDA_AUTORIZADA y baja al detectar APROXIMANDO_A; la fotocelda se acepta
+sin ultrasónico previo; el pulsador solo cuenta en EN_ESTACION_x; RFID en ruta = reingreso (guarda entregas
+hechas); 2.ª lectura en SALIDA_AUTORIZADA se ignora; lluvia en ruta se mantiene hasta el reingreso; LEDs
+apagados en bodega, rojo pendiente, verde entregado. La futura máquina JS/servidor debe usar estos mismos nombres.
+
+Firmware integrado: comandos por Serial `t n x a A 1 b B 2 l c v ?` (ver README de mini-entregas-iot, sección 6).
+
+## Robot (copia IOT de visionRobot1)
+- `control/sistema.py` (`EstadoSistema`, `PermisoPare`, `FuenteTeclado`), `control/estados_sistema.py`
+  (`MaquinaEstadosSistema`, hereda de `MaquinaEstados` sin modificarla), `utils/visualizacion_sistema.py`,
+  `config.SISTEMA_SENAL_LENTO`, `main.py --sistema ninguno|teclado`.
+- Pruebas: `..\.venv\Scripts\python.exe -m unittest pruebas.test_estados_sistema -v` (14) y las originales
+  `pruebas.test_estados pruebas.test_controlador pruebas.test_salida_asincrona` (21).
+- Ensayo: `..\.venv\Scripts\python.exe main.py --url "http://192.168.137.x:4747/video" --modelo resultados/senales_iteracion_2/ResNet50/ResNet50.keras --perfil agil --etapa completo --salida mbot --debug --sistema teclado`
+  Teclas: `i` arrancar, `l` liberar PARE, `r` lluvia/LENTO, `d` DETENERSE, `c` conexión.
+
+## Plan de ensayo (orden elegido por Danna) — estado al 2026-11-26
+1. mBot con PARE condicionado / LENTO / DETENERSE usando el teclado → código listo, **falta el ensayo físico**.
+2. Estación A → requiere el enlace real: WiFi en el ESP32 (`etapa11_wifi` / firmware integrado con red),
+   servidor puente mínimo en `backend/` (endpoints de sync del ESP32 y del robot, en memoria) y una
+   `FuenteServidor` en el robot que reemplace a `FuenteTeclado`.
+3. RFID + servo (barrera). 4. Sensores restantes (lluvia, DHT11/buzzer, display). 5. Todo con la estación B.
+Después: BD (`database/schema.sql`), frontend React (en vivo, historial, métricas) y datos para el artículo.
+
+## Pendientes conocidos
+- Compilar `env:integrado` en la laptop (no se pudo compilar fuera de ella) y calibrar fotoceldas en `ajustes.h`.
+- Medir en la maqueta la distancia de disparo de la cámara y el campo de visión antes de ubicar las señales.
+- El artículo dice "laptop con cámara integrada" y "base de datos en la nube": hay que corregirlo (celular + servidor local).

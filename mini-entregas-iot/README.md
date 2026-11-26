@@ -1,4 +1,4 @@
-# Red de mini-entregas IoT — Programas de prueba del montaje físico
+.# Red de mini-entregas IoT — Programas de prueba del montaje físico
 
 Proyecto de **PlatformIO para VS Code** con un programa de prueba por cada etapa del montaje.
 Todas las etapas comparten el mapa de pines de `include/pines.h`: si cambian un cable de pin,
@@ -42,11 +42,10 @@ pio run -e etapa05_ultrasonicos -t upload -t monitor
 | `etapa06_lluvia` | Sensor de lluvia (a 3.3 V) | Valor seco vs. mojado; ajustar `UMBRAL` |
 | `etapa07_rfid` | RC522 (**3.3 V**) | Copiar el UID de la tarjeta a `UID_AUTORIZADO` |
 | `etapa08_servo_rfid` | Servo (+ RFID) | Tarjeta autorizada baja el "Pare"; otra tarjeta no lo mueve |
-| `etapa09_i2c_scanner` | Display I2C | Encuentra 0x3C (OLED) o 0x27/0x3F (LCD) |
-| `etapa09_display_oled` / `_lcd` | Display I2C | Muestra estado y paquetes 2 → 1 → 0 |
+| `etapa09_7segmentos` | Display 7 segmentos + 74HC595 | Se ve el 8 completo; cuenta 0-9; muestra paquetes 2 → 1 → 0 |
 | `etapa10_dht_buzzer` | DHT11 + buzzer (con transistor) | Pitido al arrancar; alarma al pasar `UMBRAL_C` |
 
-Las constantes que hay que ajustar (umbrales, UID, ángulos del servo, dirección del display) están
+Las constantes que hay que ajustar (umbrales, UID, ángulos del servo) están
 al inicio de cada `main.cpp`, con comentarios.
 
 ## 4. Problemas comunes
@@ -73,3 +72,17 @@ Copien esta tabla y llénenla en cada etapa; serán los datos de la sección de 
 | | 06 Lluvia | Seco / mojado | — | | | |
 | | 07 RFID | Tarjeta autorizada (10 intentos) | 10/10 | | | |
 | | 08 Servo + RFID | Tarjeta no autorizada (10 intentos) | 0 aperturas | | | |
+
+## 6. Firmware integrado (`env:integrado`)
+
+Todo el sistema de la bodega y las estaciones en un solo programa, **todavía sin WiFi**
+(los eventos salen por el Serial Monitor).
+
+- Lógica de la ronda: `lib/recorrido/` (C++ puro, sin Arduino). Pruebas en el PC:
+  `g++ -std=c++17 -I lib/recorrido/src pruebas_pc/prueba_recorrido.cpp lib/recorrido/src/Recorrido.cpp -o prueba`
+- Valores a calibrar: `include/ajustes.h` (umbrales, UID, ángulos).
+- Programa: `src/integrado/main.cpp`.
+
+Comandos en el monitor para ensayar sin el carro: `t` tarjeta ok, `n` tarjeta mala,
+`a`/`A`/`1` cerca/fotocelda/pulsador A, `b`/`B`/`2` lo mismo en B, `l` lluvia simulada,
+`c` calor simulado, `x` cancelar ronda, `v` lecturas crudas, `?` estado.

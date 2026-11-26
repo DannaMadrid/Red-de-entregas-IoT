@@ -1,0 +1,452 @@
+// =====================================================================
+//  Firmware integrado — bodega + estaciones A y B en un solo programa
+//  (env:integrado). Todavía SIN WiFi: los eventos salen por Serial.
+//
+//  La lógica de la ronda vive en lib/recorrido (C++ puro, probado en el
+//  PC). Este archivo solo hace dos cosas:
+//    1) convertir lecturas de sensores en Entradas limpias (sin rebotes)
+//    2) poner los actuadores según el estado del recorrido
+//
+//  Nada bloquea más de ~5 ms: el loop da vueltas todo el tiempo, así un
+//  pulsador o una tarjeta nunca se pierden mientras se mide otra cosa.
+//
+//  Comandos por el Serial Monitor (para ensayar sin mover el carro):
+//    t tarjeta autorizada   n tarjeta NO autorizada   x cancelar ronda
+//    a cerca A   A fotocelda A   1 pulsador A
+//    b cerca B   B fotocelda B   2 pulsador B
+//    l alterna lluvia simulada   c alterna calor simulado
+//    v lecturas crudas de todos los sensores   ? ayuda + estado
+// =====================================================================
+#include <Arduino.h>
+#include <SPI.h>
+#include <MFRC522.h>
+#include <ESP32Servo.h>
+#include <DHT.h>
+#include "pines.h"
+#include "ajustes.h"
+#include "Recorrido.h"
+
+Recorrido recorrido;
+MFRC522 rfid(PIN_RFID_SS, PIN_RFID_RST);
+Servo servo;
+DHT dht(PIN_DHT, DHT11);
+
+unsigned long secuencia = 0;  // número de evento desde que arrancó el ESP32
+bool lluviaForzada = false;   // comando 'l'
+bool calorForzado = false;    // comando 'c'
+
+// =====================================================================
+//  Registro por Serial (luego estas mismas líneas se mandan por WiFi)
+// =====================================================================
+void registrar(const Resultado& r, const char* origen) {
+  secuencia++;
+  Serial.printf("EV #%lu t=%lums rec=%u %-19s est=%c %s -> %s | paquetes=%u lib=%u lluvia=%d origen=%s\n",
+                secuencia, millis(), recorrido.numeroRecorrido(), nombreEvento(r.evento), r.estacion,
+                nombreEstado(r.anterior), nombreEstado(r.nuevo), recorrido.paquetesPendientes(),
+                recorrido.liberaciones(), recorrido.lluviaEnRecorrido() ? 1 : 0, origen);
+  if (r.evento == TipoEvento::REINGRESO || r.evento == TipoEvento::RECORRIDO_CANCELADO)
+    Serial.printf("   ronda #%u cerrada con %u de 2 entregas\n", recorrido.numeroRecorrido(),
+                  recorrido.entregasUltimoReingreso());
+}
+
+void registrarOtro(const char* evento, const char* detalle) {
+  secuencia++;
+  Serial.printf("EV #%lu t=%lums rec=%u %-19s %s\n", secuencia, millis(), recorrido.numeroRecorrido(), evento,
+                detalle);
+}
+
+// =====================================================================
+//  Actuadores
+// =====================================================================
+
+// ---- Display 7 segmentos con 74HC595 (SH_CP y ST_CP unidos, como en la etapa 9) ----
+const uint8_t DIGITOS[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+
+void pulsoReloj() {
+  digitalWrite(PIN_7SEG_RELOJ, HIGH);
+  delayMicroseconds(1);
+  digitalWrite(PIN_7SEG_RELOJ, LOW);
+  delayMicroseconds(1);
+}
+
+void escribirSegmentos(uint8_t segmentos) {
+  if (ANODO_COMUN) segmentos = ~segmentos;
+  for (int bit = 7; bit >= 0; bit--) {
+    digitalWrite(PIN_7SEG_DATOS, (segmentos >> bit) & 1);
+    pulsoReloj();
+  }
+  pulsoReloj();  // pulso extra: la salida va un pulso atrasada por los relojes unidos
+}
+
+// ---- Servo de la barrera: se mueve de a 2° sin bloquear el loop ----
+int anguloActual = ANGULO_PARE;
+int anguloObjetivo = ANGULO_PARE;
+unsigned long tServo = 0;
+
+void moverServo() {
+  if (anguloActual == anguloObjetivo || millis() - tServo < SERVO_PASO_MS) return;
+  tServo = millis();
+  int diferencia = anguloObjetivo - anguloActual;
+  if (abs(diferencia) <= 2) anguloActual = anguloObjetivo;
+  else anguloActual += (diferencia > 0) ? 2 : -2;
+  servo.write(anguloActual);
+}
+
+// ---- LEDs ----
+void ponerLed(uint8_t pinRojo, uint8_t pinVerde, Led led) {
+  digitalWrite(pinRojo, led == Led::ROJO ? HIGH : LOW);
+  digitalWrite(pinVerde, led == Led::VERDE ? HIGH : LOW);
+}
+
+// Todos los actuadores salen del estado del recorrido: una sola fuente de verdad.
+void aplicarSalidas() {
+  anguloObjetivo = recorrido.barreraArriba() ? ANGULO_LIBRE : ANGULO_PARE;
+  ponerLed(PIN_LED_A_ROJO, PIN_LED_A_VERDE, recorrido.ledA());
+  ponerLed(PIN_LED_B_ROJO, PIN_LED_B_VERDE, recorrido.ledB());
+  escribirSegmentos(DIGITOS[recorrido.paquetesPendientes()]);
+}
+
+// ---- Buzzer ----
+bool buzzerEncendido = false;
+void buzzer(bool on) {
+  buzzerEncendido = on;
+  if (BUZZER_PASIVO) {
+    if (on) tone(PIN_BUZZER, 2000);
+    else noTone(PIN_BUZZER);
+  } else {
+    digitalWrite(PIN_BUZZER, on ? HIGH : LOW);
+  }
+}
+
+// =====================================================================
+//  Entradas -> recorrido
+// =====================================================================
+uint8_t lecturasCerca = 0;  // ultrasónico: lecturas seguidas "cerca"
+bool fotoContando = false;  // fotocelda: ya está tapada y se mide cuánto tiempo
+unsigned long fotoDesde = 0;
+
+void aplicar(Entrada e, const char* origen) {
+  Resultado r = recorrido.procesar(e);
+  if (r.evento != TipoEvento::NINGUNO) registrar(r, origen);
+  if (r.cambioEstado()) {
+    lecturasCerca = 0;  // empezar limpio en la siguiente estación
+    fotoContando = false;
+  }
+  aplicarSalidas();
+}
+
+int leerPromedio(uint8_t pin, int muestras = 8) {
+  long suma = 0;
+  for (int i = 0; i < muestras; i++) suma += analogRead(pin);
+  return suma / muestras;
+}
+
+// ---- Ultrasónicos: solo se mide el de la estación a la que va el carro ----
+unsigned long tUltrasonico = 0;
+float ultimaDistancia = -1;
+
+float medirCm(uint8_t trig, uint8_t echo) {
+  digitalWrite(trig, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trig, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trig, LOW);
+  unsigned long duracion = pulseIn(echo, HIGH, TIMEOUT_ECO_US);
+  if (duracion == 0) return -1;
+  float cm = duracion * 0.0343f / 2.0f;
+  if (cm < 2.0f) return -1;  // el sensor no mide < 2 cm: es ruido (sensor suelto), no un carro
+  return cm;
+}
+
+void leerCercania() {
+  Estado s = recorrido.estado();
+  if (s != Estado::SALIDA_AUTORIZADA && s != Estado::ENTREGADO_A) return;  // solo esperando aproximación
+  if (millis() - tUltrasonico < PERIODO_ULTRASONICO_MS) return;
+  tUltrasonico = millis();
+
+  bool esA = (s == Estado::SALIDA_AUTORIZADA);
+  ultimaDistancia = esA ? medirCm(PIN_US_A_TRIG, PIN_US_A_ECHO) : medirCm(PIN_US_B_TRIG, PIN_US_B_ECHO);
+  if (ultimaDistancia > 0 && ultimaDistancia < DIST_CERCA_CM) {
+    if (++lecturasCerca >= LECTURAS_CERCA) aplicar(esA ? Entrada::CERCA_A : Entrada::CERCA_B, "ultrasonico");
+  } else {
+    lecturasCerca = 0;
+  }
+}
+
+// ---- Fotoceldas: tapada FOTO_ESTABLE_MS seguidos = carro en posición ----
+unsigned long tFoto = 0;
+
+bool fotoTapada(int valor, int umbral) {
+  return SOMBRA_BAJA_EL_VALOR ? (valor < umbral) : (valor > umbral);
+}
+
+void leerFotocelda() {
+  char est = recorrido.estacionEsperada();
+  if (est == '-') return;
+  if (millis() - tFoto < 50) return;
+  tFoto = millis();
+
+  bool esA = (est == 'A');
+  int valor = leerPromedio(esA ? PIN_LDR_A : PIN_LDR_B);
+  if (!fotoTapada(valor, esA ? UMBRAL_FOTO_A : UMBRAL_FOTO_B)) {
+    fotoContando = false;
+    return;
+  }
+  if (!fotoContando) {
+    fotoContando = true;
+    fotoDesde = millis();
+  } else if (millis() - fotoDesde >= FOTO_ESTABLE_MS) {
+    aplicar(esA ? Entrada::FOTOCELDA_A : Entrada::FOTOCELDA_B, "fotocelda");
+  }
+}
+
+// ---- Pulsadores (INPUT_PULLUP: presionado = LOW) ----
+struct Pulsador {
+  uint8_t pin;
+  Entrada entrada;
+  const char* nombre;
+  bool estable;
+  bool ultimoCrudo;
+  unsigned long tCambio;
+};
+Pulsador pulsadores[] = {
+    {PIN_BTN_A, Entrada::BOTON_A, "pulsador A", true, true, 0},
+    {PIN_BTN_B, Entrada::BOTON_B, "pulsador B", true, true, 0},
+};
+
+void leerPulsadores() {
+  for (Pulsador& p : pulsadores) {
+    bool crudo = digitalRead(p.pin);
+    if (crudo != p.ultimoCrudo) {
+      p.ultimoCrudo = crudo;
+      p.tCambio = millis();
+    }
+    if (crudo != p.estable && millis() - p.tCambio >= ANTIRREBOTE_MS) {
+      p.estable = crudo;
+      if (p.estable == LOW) aplicar(p.entrada, p.nombre);  // solo al presionar
+    }
+  }
+}
+
+// ---- Lluvia (con histéresis y tiempo de estabilidad) ----
+unsigned long tLluvia = 0, tLluviaEstable = 0;
+bool mojadoFiltrado = false;
+int valorLluvia = 0;
+
+void leerLluvia() {
+  if (millis() - tLluvia < 200) return;
+  tLluvia = millis();
+  valorLluvia = leerPromedio(PIN_LLUVIA);
+  // "humedad" crece con el agua en ambos tipos de módulo; los umbrales se comparan con ella
+  int humedadSensor = MOJADO_BAJA_EL_VALOR ? 4095 - valorLluvia : valorLluvia;
+  bool mojado = mojadoFiltrado ? (humedadSensor > UMBRAL_LLUVIA_OFF) : (humedadSensor > UMBRAL_LLUVIA_ON);
+  mojado = mojado || lluviaForzada;
+
+  if (mojado == mojadoFiltrado) {
+    tLluviaEstable = millis();
+    return;
+  }
+  if (millis() - tLluviaEstable >= LLUVIA_ESTABLE_MS) {
+    mojadoFiltrado = mojado;
+    aplicar(mojado ? Entrada::LLUVIA_ON : Entrada::LLUVIA_OFF, lluviaForzada ? "simulada" : "sensor lluvia");
+  }
+}
+
+// ---- RFID ----
+unsigned long tRfid = 0, tUltimoUid = 0;
+String ultimoUid;
+
+String uidComoTexto(const MFRC522::Uid& uid) {
+  String s;
+  for (byte i = 0; i < uid.size; i++) {
+    if (i > 0) s += ' ';
+    if (uid.uidByte[i] < 0x10) s += '0';
+    s += String(uid.uidByte[i], HEX);
+  }
+  s.toUpperCase();
+  return s;
+}
+
+void leerRfid() {
+  if (millis() - tRfid < 100) return;
+  tRfid = millis();
+  if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial()) return;
+  String uid = uidComoTexto(rfid.uid);
+  rfid.PICC_HaltA();
+  rfid.PCD_StopCrypto1();
+
+  if (uid == ultimoUid && millis() - tUltimoUid < RFID_IGNORAR_REPETIDA_MS) {
+    tUltimoUid = millis();
+    return;
+  }
+  ultimoUid = uid;
+  tUltimoUid = millis();
+  bool autorizada = uid.equalsIgnoreCase(UID_AUTORIZADO);
+  Serial.printf("RFID: UID %s %s\n", uid.c_str(), autorizada ? "autorizado" : "NO autorizado");
+  aplicar(autorizada ? Entrada::TARJETA_AUTORIZADA : Entrada::TARJETA_RECHAZADA, "RFID");
+}
+
+// ---- DHT11 + buzzer (cadena de frío en la bodega; no depende del recorrido) ----
+unsigned long tDht = 0, tPitido = 0;
+float temperatura = NAN, humedadAire = NAN;
+bool alarmaTemp = false;
+
+void leerTemperatura() {
+  if (millis() - tDht < 2000) return;  // el DHT11 no da lecturas más seguido
+  tDht = millis();
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  if (!isnan(t) && !isnan(h)) {
+    temperatura = t;
+    humedadAire = h;
+  }
+  bool antes = alarmaTemp;
+  if (!isnan(temperatura)) {
+    if (!alarmaTemp && temperatura >= UMBRAL_TEMP_C) alarmaTemp = true;
+    else if (alarmaTemp && temperatura < UMBRAL_TEMP_C - HISTERESIS_TEMP_C) alarmaTemp = false;
+  }
+  if (alarmaTemp != antes) {
+    char detalle[24];
+    snprintf(detalle, sizeof(detalle), "temp=%.1fC", temperatura);
+    registrarOtro(alarmaTemp ? "TEMP_ALTA" : "TEMP_NORMAL", detalle);
+  }
+}
+
+void manejarBuzzer() {
+  bool alarma = alarmaTemp || calorForzado;
+  if (alarma) {
+    if (millis() - tPitido >= 250) {
+      tPitido = millis();
+      buzzer(!buzzerEncendido);
+    }
+  } else if (buzzerEncendido) {
+    buzzer(false);
+  }
+}
+
+// =====================================================================
+//  Consola
+// =====================================================================
+void imprimirEstado() {
+  Serial.printf("ESTADO t=%lus %s rec=%u paquetes=%u lib=%u mojado=%d lluvia_rec=%d temp=%.1fC alarma=%d eventos=%lu\n",
+                millis() / 1000, nombreEstado(recorrido.estado()), recorrido.numeroRecorrido(),
+                recorrido.paquetesPendientes(), recorrido.liberaciones(), recorrido.mojadoAhora() ? 1 : 0,
+                recorrido.lluviaEnRecorrido() ? 1 : 0, temperatura, (alarmaTemp || calorForzado) ? 1 : 0,
+                secuencia);
+}
+
+void imprimirSensores() {
+  float dA = medirCm(PIN_US_A_TRIG, PIN_US_A_ECHO);
+  delay(60);  // que el eco de uno no lo oiga el otro
+  float dB = medirCm(PIN_US_B_TRIG, PIN_US_B_ECHO);
+  Serial.println("---- Lecturas crudas ----");
+  Serial.printf("Ultrasonico A: %.1f cm | B: %.1f cm   (-1 = sin eco a menos de ~85 cm)\n", dA, dB);
+  Serial.printf("Fotocelda A: %d (umbral %d) | B: %d (umbral %d)\n", leerPromedio(PIN_LDR_A), UMBRAL_FOTO_A,
+                leerPromedio(PIN_LDR_B), UMBRAL_FOTO_B);
+  Serial.printf("Lluvia: %d (on > %d, off < %d)%s\n", leerPromedio(PIN_LLUVIA), UMBRAL_LLUVIA_ON, UMBRAL_LLUVIA_OFF,
+                lluviaForzada ? "  [lluvia simulada ACTIVA]" : "");
+  Serial.printf("Pulsador A: %s | B: %s\n", digitalRead(PIN_BTN_A) == LOW ? "presionado" : "suelto",
+                digitalRead(PIN_BTN_B) == LOW ? "presionado" : "suelto");
+  Serial.printf("DHT11: %.1f C, %.0f %% humedad\n", temperatura, humedadAire);
+  Serial.printf("Servo: %d grados (objetivo %d)\n", anguloActual, anguloObjetivo);
+  Serial.println("-------------------------");
+}
+
+void imprimirAyuda() {
+  Serial.println("Comandos: t tarjeta ok | n tarjeta mala | x cancelar ronda");
+  Serial.println("          a/A/1 = cerca/fotocelda/pulsador A | b/B/2 = lo mismo en B");
+  Serial.println("          l lluvia simulada | c calor simulado | v sensores | ? estado");
+}
+
+void leerSerial() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    switch (c) {
+      case 't': aplicar(Entrada::TARJETA_AUTORIZADA, "simulada"); break;
+      case 'n': aplicar(Entrada::TARJETA_RECHAZADA, "simulada"); break;
+      case 'x': aplicar(Entrada::CANCELAR, "operario"); break;
+      case 'a': aplicar(Entrada::CERCA_A, "simulada"); break;
+      case 'A': aplicar(Entrada::FOTOCELDA_A, "simulada"); break;
+      case '1': aplicar(Entrada::BOTON_A, "simulada"); break;
+      case 'b': aplicar(Entrada::CERCA_B, "simulada"); break;
+      case 'B': aplicar(Entrada::FOTOCELDA_B, "simulada"); break;
+      case '2': aplicar(Entrada::BOTON_B, "simulada"); break;
+      case 'l':
+        lluviaForzada = !lluviaForzada;
+        Serial.printf(">> lluvia simulada %s\n", lluviaForzada ? "ACTIVADA" : "desactivada");
+        break;
+      case 'c':
+        calorForzado = !calorForzado;
+        registrarOtro(calorForzado ? "TEMP_ALTA" : "TEMP_NORMAL", "calor simulado por el operario");
+        break;
+      case 'v': imprimirSensores(); break;
+      case '?':
+        imprimirAyuda();
+        imprimirEstado();
+        break;
+      default: break;  // saltos de línea y otras teclas
+    }
+  }
+}
+
+// =====================================================================
+void setup() {
+  Serial.begin(115200);
+  delay(500);
+  Serial.println("\n=== Mini-entregas IoT: firmware integrado (sin WiFi) ===");
+  analogReadResolution(12);
+
+  const uint8_t salidas[] = {PIN_LED_A_ROJO, PIN_LED_A_VERDE, PIN_LED_B_ROJO, PIN_LED_B_VERDE,
+                             PIN_US_A_TRIG,  PIN_US_B_TRIG,   PIN_7SEG_DATOS, PIN_7SEG_RELOJ, PIN_BUZZER};
+  for (uint8_t pin : salidas) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+  pinMode(PIN_US_A_ECHO, INPUT);
+  pinMode(PIN_US_B_ECHO, INPUT);
+  pinMode(PIN_BTN_A, INPUT_PULLUP);
+  pinMode(PIN_BTN_B, INPUT_PULLUP);
+
+  // Prueba rápida de arranque: display en 8 y pitido corto
+  escribirSegmentos(0x7F);
+  buzzer(true);
+  delay(150);
+  buzzer(false);
+  delay(350);
+
+  // La barrera arranca abajo (PARE). Sin barrido: el carro puede estar ya frente a ella.
+  servo.setPeriodHertz(50);
+  servo.attach(PIN_SERVO, 500, 2400);
+  servo.write(ANGULO_PARE);
+
+  SPI.begin();
+  rfid.PCD_Init();
+  delay(50);
+  byte version = rfid.PCD_ReadRegister(MFRC522::VersionReg);
+  if (version == 0x00 || version == 0xFF) Serial.println("ERROR: no se detecta el RC522 (revisen la etapa 7).");
+  else Serial.println("RFID listo.");
+
+  dht.begin();
+  aplicarSalidas();
+  imprimirAyuda();
+  imprimirEstado();
+}
+
+unsigned long tLatido = 0;
+
+void loop() {
+  leerSerial();
+  leerRfid();
+  leerPulsadores();
+  leerCercania();
+  leerFotocelda();
+  leerLluvia();
+  leerTemperatura();
+  moverServo();
+  manejarBuzzer();
+
+  if (millis() - tLatido >= PERIODO_LATIDO_MS) {
+    tLatido = millis();
+    imprimirEstado();
+  }
+}
