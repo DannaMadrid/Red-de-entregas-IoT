@@ -1,2 +1,4 @@
 .pio/
 .vscode/
+# Clave del WiFi (plantilla: include/credenciales.ejemplo.h)
+include/credenciales.h

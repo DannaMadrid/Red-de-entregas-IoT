@@ -48,3 +48,13 @@ constexpr bool ANODO_COMUN = false;
 
 // ---------------- Registro por Serial ----------------
 constexpr unsigned long PERIODO_LATIDO_MS = 5000;  // línea de estado cada 5 s
+
+// ---------------- WiFi y servidor (contrato en backend/README.md) ----------------
+// El nombre y la clave del WiFi están en include/credenciales.h (fuera de git).
+// La laptop es 192.168.137.1 en su propio hotspot de Windows; el servidor
+// es el de backend/ (npm start, puerto 3000).
+constexpr const char* SERVIDOR_SYNC_URL = "http://192.168.137.1:3000/api/esp32/sync";
+constexpr unsigned long PERIODO_SYNC_MS = 1000;        // latido: el servidor da al ESP32 por perdido a los 3 s
+constexpr unsigned long TIMEOUT_HTTP_MS = 700;         // menor que el periodo: un envío nunca tapa al siguiente
+constexpr unsigned long REINTENTO_WIFI_MS = 15000;     // sin WiFi tanto tiempo: pedir reconexión
+constexpr unsigned int MAX_EVENTOS_POR_SYNC = 8;       // si hay más pendientes, salen en los siguientes envíos

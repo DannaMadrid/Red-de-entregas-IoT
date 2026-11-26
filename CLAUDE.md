@@ -21,7 +21,8 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 | `mini-entregas-iot/include/pines.h` | Mapa de pines (única fuente) | Vigente |
 | `mini-entregas-iot/include/ajustes.h` | Umbrales, UID RFID, ángulos del servo | Calibrar fotoceldas (están en 2000) |
 | `mini-entregas-iot/lib/recorrido/` | Máquina de estados de la ronda, C++ puro | 63/63 pruebas (`pruebas_pc/prueba_recorrido.cpp`, g++) |
-| `mini-entregas-iot/src/integrado/` | `env:integrado`: todo el sistema, **sin WiFi** (log por Serial) | Escrito; falta primera compilación/ensayo real |
+| `mini-entregas-iot/src/integrado/` | `env:integrado`: todo el sistema + WiFi (tarea en núcleo 0 → `POST /api/esp32/sync`) | Compila (2026-11-26); falta ensayo real |
+| `mini-entregas-iot/lib/enlace/` | Cola de eventos (32) + JSON del sync + ack, C++ puro | 44/44 pruebas (`pruebas_pc/prueba_enlace.cpp`) |
 | `mBot/proyectoRobot/visionRobot1/` | Robot: Python 3.11 (venv en `mBot/proyectoRobot/visionRobot1/.venv`, el que tiene TensorFlow/Keras; `mBot/proyectoRobot/.venv` NO sirve para la CNN), OpenCV + CNN de señales, Bluetooth | Copia de IOT con PARE condicionado (ver abajo) |
 | `backend/` | Servidor puente Node + Express 5 (en memoria), contrato en su README, simulador del ESP32 | 16/16 pruebas (`npm test`); falta probar con el robot y el ESP32 reales |
 | `database/`, `frontend/` | Vacías | Por hacer |
@@ -85,6 +86,6 @@ Firmware integrado: comandos por Serial `t n x a A 1 b B 2 l c v ?` (ver README 
 Después: BD (`database/schema.sql`), frontend React (en vivo, historial, métricas) y datos para el artículo.
 
 ## Pendientes conocidos
-- Compilar `env:integrado` en la laptop (no se pudo compilar fuera de ella) y calibrar fotoceldas en `ajustes.h`.
+- Calibrar fotoceldas en `ajustes.h`. WiFi del ESP32: `include/credenciales.h` (fuera de git, plantilla `credenciales.ejemplo.h`).
 - Medir en la maqueta la distancia de disparo de la cámara y el campo de visión antes de ubicar las señales.
 - El artículo dice "laptop con cámara integrada" y "base de datos en la nube": hay que corregirlo (celular + servidor local).

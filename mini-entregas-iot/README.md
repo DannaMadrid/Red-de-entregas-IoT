@@ -75,13 +75,22 @@ Copien esta tabla y llénenla en cada etapa; serán los datos de la sección de 
 
 ## 6. Firmware integrado (`env:integrado`)
 
-Todo el sistema de la bodega y las estaciones en un solo programa, **todavía sin WiFi**
-(los eventos salen por el Serial Monitor).
+Todo el sistema de la bodega y las estaciones en un solo programa. Los eventos salen por el
+Serial Monitor **y por WiFi** al servidor de la laptop (`../backend/`, contrato en su README).
 
 - Lógica de la ronda: `lib/recorrido/` (C++ puro, sin Arduino). Pruebas en el PC:
   `g++ -std=c++17 -I lib/recorrido/src pruebas_pc/prueba_recorrido.cpp lib/recorrido/src/Recorrido.cpp -o prueba`
-- Valores a calibrar: `include/ajustes.h` (umbrales, UID, ángulos).
-- Programa: `src/integrado/main.cpp`.
+- Cola de eventos y JSON del enlace: `lib/enlace/` (C++ puro). Pruebas en el PC:
+  `g++ -std=c++17 -I lib/enlace/src -I lib/recorrido/src pruebas_pc/prueba_enlace.cpp lib/enlace/src/Enlace.cpp lib/recorrido/src/Recorrido.cpp -o prueba_enlace`
+- Valores a calibrar: `include/ajustes.h` (umbrales, UID, ángulos, URL del servidor).
+- Programa: `src/integrado/main.cpp`. El WiFi/HTTP corre en otra tarea (núcleo 0) para que el
+  loop nunca espere a la red; sin WiFi todo funciona igual y los eventos esperan en la cola (32).
+
+**WiFi (una sola vez):** copiar `include/credenciales.ejemplo.h` como `include/credenciales.h` y
+poner el nombre y la clave del hotspot de Windows de la laptop. Ese archivo no se sube a git. El
+hotspot debe estar en **2,4 GHz** (el ESP32 no ve 5 GHz). El servidor (`npm start` en `backend/`)
+debe estar corriendo; el ESP32 le envía un latido cada 1 s y cada evento al instante.
+En el monitor, `?` muestra también el estado del WiFi: `http=200` y `pendientes=0` = todo llega.
 
 Comandos en el monitor para ensayar sin el carro: `t` tarjeta ok, `n` tarjeta mala,
 `a`/`A`/`1` cerca/fotocelda/pulsador A, `b`/`B`/`2` lo mismo en B, `l` lluvia simulada,

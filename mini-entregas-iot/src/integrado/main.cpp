@@ -1,45 +1,91 @@
 // =====================================================================
 //  Firmware integrado — bodega + estaciones A y B en un solo programa
-//  (env:integrado). Todavía SIN WiFi: los eventos salen por Serial.
+//  (env:integrado). Los eventos salen por Serial Y por WiFi al servidor
+//  de la laptop (backend/, contrato en backend/README.md).
 //
-//  La lógica de la ronda vive en lib/recorrido (C++ puro, probado en el
-//  PC). Este archivo solo hace dos cosas:
+//  La lógica de la ronda vive en lib/recorrido y la cola de eventos +
+//  JSON en lib/enlace (C++ puro, probados en el PC). Este archivo hace:
 //    1) convertir lecturas de sensores en Entradas limpias (sin rebotes)
 //    2) poner los actuadores según el estado del recorrido
+//    3) enviar al servidor la foto del recorrido y los eventos (WiFi)
 //
 //  Nada bloquea más de ~5 ms: el loop da vueltas todo el tiempo, así un
 //  pulsador o una tarjeta nunca se pierden mientras se mide otra cosa.
+//  Por eso el WiFi/HTTP (que sí puede tardar cientos de ms) corre en
+//  OTRA tarea, en el núcleo 0; el loop corre en el núcleo 1. Lo único
+//  que comparten (cola y foto) se protege con un mutex.
+//
+//  Sin WiFi o sin servidor todo sigue funcionando igual: los eventos se
+//  guardan en la cola (32) y salen cuando vuelva la conexión.
 //
 //  Comandos por el Serial Monitor (para ensayar sin mover el carro):
 //    t tarjeta autorizada   n tarjeta NO autorizada   x cancelar ronda
 //    a cerca A   A fotocelda A   1 pulsador A
 //    b cerca B   B fotocelda B   2 pulsador B
 //    l alterna lluvia simulada   c alterna calor simulado
-//    v lecturas crudas de todos los sensores   ? ayuda + estado
+//    v lecturas crudas de todos los sensores   ? ayuda + estado + WiFi
 // =====================================================================
 #include <Arduino.h>
 #include <SPI.h>
 #include <MFRC522.h>
 #include <ESP32Servo.h>
 #include <DHT.h>
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <esp_random.h>
 #include "pines.h"
 #include "ajustes.h"
 #include "Recorrido.h"
+#include "Enlace.h"
+
+#if __has_include("credenciales.h")
+#include "credenciales.h"
+#else
+#error "Falta include/credenciales.h: copien include/credenciales.ejemplo.h como credenciales.h y pongan el WiFi"
+#endif
 
 Recorrido recorrido;
 MFRC522 rfid(PIN_RFID_SS, PIN_RFID_RST);
 Servo servo;
 DHT dht(PIN_DHT, DHT11);
 
-unsigned long secuencia = 0;  // número de evento desde que arrancó el ESP32
+unsigned long secuencia = 0;  // número del último evento desde que arrancó el ESP32 (= seq del enlace)
 bool lluviaForzada = false;   // comando 'l'
 bool calorForzado = false;    // comando 'c'
 
 // =====================================================================
-//  Registro por Serial (luego estas mismas líneas se mandan por WiFi)
+//  Enlace con el servidor: lo comparten el loop (núcleo 1) y la tarea
+//  de red (núcleo 0). Todo acceso a cola/foto va entre tomar()/soltar().
 // =====================================================================
+ColaEventos cola;
+FotoEnlace foto;
+SemaphoreHandle_t candado = nullptr;
+TaskHandle_t tareaRed = nullptr;
+char boot[9];             // id de este arranque (8 hex aleatorios): el servidor reinicia el seq al verlo cambiar
+bool hayNovedad = false;  // el loop registró un evento: avisar a la tarea de red
+
+void tomar() { xSemaphoreTake(candado, portMAX_DELAY); }
+void soltar() { xSemaphoreGive(candado); }
+
+// Estadísticas del enlace (las escribe la tarea de red; el loop solo las imprime)
+volatile int ultimoCodigoHttp = 0;      // 200 = ok; <0 = error de conexión de HTTPClient
+volatile unsigned long syncsOk = 0, syncsFallidos = 0;
+volatile unsigned long msUltimoSyncOk = 0;
+
+// =====================================================================
+//  Registro: por Serial y a la cola del enlace (mismo número de evento)
+// =====================================================================
+// tipo, anterior y nuevo deben ser textos FIJOS (literales o nombreEstado/
+// nombreEvento): la cola guarda el puntero, no una copia.
+void encolar(const char* tipo, char estacion, const char* anterior, const char* nuevo, const char* detalle) {
+  tomar();
+  secuencia = cola.agregar(millis(), tipo, estacion, anterior, nuevo, detalle);
+  soltar();
+  hayNovedad = true;
+}
+
 void registrar(const Resultado& r, const char* origen) {
-  secuencia++;
+  encolar(nombreEvento(r.evento), r.estacion, nombreEstado(r.anterior), nombreEstado(r.nuevo), origen);
   Serial.printf("EV #%lu t=%lums rec=%u %-19s est=%c %s -> %s | paquetes=%u lib=%u lluvia=%d origen=%s\n",
                 secuencia, millis(), recorrido.numeroRecorrido(), nombreEvento(r.evento), r.estacion,
                 nombreEstado(r.anterior), nombreEstado(r.nuevo), recorrido.paquetesPendientes(),
@@ -50,7 +96,7 @@ void registrar(const Resultado& r, const char* origen) {
 }
 
 void registrarOtro(const char* evento, const char* detalle) {
-  secuencia++;
+  encolar(evento, '-', nullptr, nullptr, detalle);
   Serial.printf("EV #%lu t=%lums rec=%u %-19s %s\n", secuencia, millis(), recorrido.numeroRecorrido(), evento,
                 detalle);
 }
@@ -325,6 +371,137 @@ void manejarBuzzer() {
 }
 
 // =====================================================================
+//  Enlace WiFi con el servidor
+// =====================================================================
+
+// Copia el estado del recorrido a la foto que envía la tarea de red.
+// Solo la llama el loop (el Recorrido no se toca desde otra tarea).
+void actualizarFoto() {
+  FotoEnlace f;
+  f.estado = nombreEstado(recorrido.estado());
+  f.recorrido = recorrido.numeroRecorrido();
+  f.paquetes = recorrido.paquetesPendientes();
+  f.liberaciones = recorrido.liberaciones();
+  f.mojado = recorrido.mojadoAhora();
+  f.lluviaRecorrido = recorrido.lluviaEnRecorrido();
+  f.hayTemperatura = !isnan(temperatura);
+  f.temperatura = temperatura;
+  f.alarma = alarmaTemp || calorForzado;
+  tomar();
+  foto = f;
+  soltar();
+}
+
+const char* textoWifi(wl_status_t s) {
+  switch (s) {
+    case WL_CONNECTED: return "conectado";
+    case WL_NO_SSID_AVAIL: return "no encuentra la red (¿nombre? ¿5 GHz?)";
+    case WL_CONNECT_FAILED: return "falló la conexión (¿clave?)";
+    case WL_CONNECTION_LOST: return "conexión perdida";
+    case WL_DISCONNECTED: return "desconectado";
+    case WL_IDLE_STATUS: return "esperando";
+    default: return "otro";
+  }
+}
+
+// Un POST /api/esp32/sync. Devuelve true si el servidor confirmó.
+bool enviarSync(char* cuerpo, size_t tam) {
+  tomar();
+  size_t n = armarSync(cuerpo, tam, boot, foto, cola, MAX_EVENTOS_POR_SYNC);
+  soltar();
+  if (n == 0) {
+    Serial.println("[wifi] ERROR: el JSON del sync no cupo en el buffer");
+    return false;
+  }
+
+  HTTPClient http;
+  http.setConnectTimeout(TIMEOUT_HTTP_MS);
+  http.setTimeout(TIMEOUT_HTTP_MS);
+  if (!http.begin(SERVIDOR_SYNC_URL)) {
+    ultimoCodigoHttp = -1;
+    return false;
+  }
+  http.addHeader("Content-Type", "application/json");
+  int codigo = http.POST((uint8_t*)cuerpo, n);
+  int anterior = ultimoCodigoHttp;
+  ultimoCodigoHttp = codigo;
+  bool ok = false;
+
+  if (codigo == 200) {
+    uint32_t ack;
+    if (leerAck(http.getString().c_str(), ack)) {
+      tomar();
+      cola.confirmar(ack);
+      soltar();
+      ok = true;
+    }
+  } else if (codigo != anterior) {
+    // Avisar solo cuando cambia, para no llenar el monitor cada segundo.
+    if (codigo > 0) Serial.printf("[wifi] el servidor respondió %d: %s\n", codigo, http.getString().c_str());
+    else Serial.printf("[wifi] sin respuesta de %s (%s)\n", SERVIDOR_SYNC_URL, http.errorToString(codigo).c_str());
+  }
+  http.end();
+  if (ok && anterior != 200) Serial.println("[wifi] servidor OK: enviando latidos y eventos");
+  return ok;
+}
+
+// Tarea de red (núcleo 0): un sync cada PERIODO_SYNC_MS, o enseguida si
+// el loop avisó que hay un evento nuevo.
+void tareaEnlace(void*) {
+  static char cuerpo[2048];  // static: no gastar 2 KB de la pila de la tarea
+  wl_status_t estadoAntes = WL_IDLE_STATUS;
+  unsigned long sinWifiDesde = millis();
+
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(PERIODO_SYNC_MS));
+
+    wl_status_t estado = WiFi.status();
+    if (estado != estadoAntes) {
+      if (estado == WL_CONNECTED)
+        Serial.printf("[wifi] conectado a \"%s\", IP %s\n", WIFI_SSID, WiFi.localIP().toString().c_str());
+      else
+        Serial.printf("[wifi] %s\n", textoWifi(estado));
+      estadoAntes = estado;
+      sinWifiDesde = millis();
+    }
+    if (estado != WL_CONNECTED) {
+      if (millis() - sinWifiDesde >= REINTENTO_WIFI_MS) {
+        Serial.println("[wifi] reintentando la conexión...");
+        WiFi.reconnect();
+        sinWifiDesde = millis();
+      }
+      continue;
+    }
+
+    if (enviarSync(cuerpo, sizeof(cuerpo))) {
+      syncsOk = syncsOk + 1;
+      msUltimoSyncOk = millis();
+      tomar();
+      bool quedan = cola.pendientes() > 0;
+      soltar();
+      if (quedan) xTaskNotifyGive(tareaRed);  // había más de MAX_EVENTOS_POR_SYNC: seguir ya
+    } else {
+      syncsFallidos = syncsFallidos + 1;
+    }
+  }
+}
+
+void iniciarEnlace() {
+  snprintf(boot, sizeof(boot), "%08lx", (unsigned long)esp_random());
+  candado = xSemaphoreCreateMutex();
+  actualizarFoto();
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);  // sin ahorro de energía: respuestas más rápidas
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_CLAVE);  // no espera: el loop arranca ya
+  Serial.printf("[wifi] conectando a \"%s\"... servidor %s (boot=%s)\n", WIFI_SSID, SERVIDOR_SYNC_URL, boot);
+
+  // Núcleo 0 (donde ya corre la pila WiFi); el loop de Arduino va en el 1.
+  xTaskCreatePinnedToCore(tareaEnlace, "enlace", 8192, nullptr, 1, &tareaRed, 0);
+}
+
+// =====================================================================
 //  Consola
 // =====================================================================
 void imprimirEstado() {
@@ -333,6 +510,14 @@ void imprimirEstado() {
                 recorrido.paquetesPendientes(), recorrido.liberaciones(), recorrido.mojadoAhora() ? 1 : 0,
                 recorrido.lluviaEnRecorrido() ? 1 : 0, temperatura, (alarmaTemp || calorForzado) ? 1 : 0,
                 secuencia);
+  tomar();
+  size_t pendientes = cola.pendientes();
+  unsigned long perdidos = cola.perdidos();
+  soltar();
+  long hace = msUltimoSyncOk ? (long)((millis() - msUltimoSyncOk) / 1000) : -1;
+  Serial.printf("  WIFI %s | http=%d ok=%lu fallos=%lu ultimo_ok=%lds | pendientes=%u perdidos=%lu\n",
+                textoWifi(WiFi.status()), ultimoCodigoHttp, syncsOk, syncsFallidos, hace, (unsigned)pendientes,
+                perdidos);
 }
 
 void imprimirSensores() {
@@ -393,7 +578,7 @@ void leerSerial() {
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.println("\n=== Mini-entregas IoT: firmware integrado (sin WiFi) ===");
+  Serial.println("\n=== Mini-entregas IoT: firmware integrado (con WiFi) ===");
   analogReadResolution(12);
 
   const uint8_t salidas[] = {PIN_LED_A_ROJO, PIN_LED_A_VERDE, PIN_LED_B_ROJO, PIN_LED_B_VERDE,
@@ -428,11 +613,12 @@ void setup() {
 
   dht.begin();
   aplicarSalidas();
+  iniciarEnlace();
   imprimirAyuda();
   imprimirEstado();
 }
 
-unsigned long tLatido = 0;
+unsigned long tLatido = 0, tFotoEnlace = 0;
 
 void loop() {
   leerSerial();
@@ -444,6 +630,18 @@ void loop() {
   leerTemperatura();
   moverServo();
   manejarBuzzer();
+
+  // Foto para el servidor: al instante si hubo un evento (y se despierta a
+  // la tarea de red para que lo envíe ya), si no cada 200 ms (temperatura).
+  if (hayNovedad) {
+    hayNovedad = false;
+    actualizarFoto();
+    tFotoEnlace = millis();
+    xTaskNotifyGive(tareaRed);
+  } else if (millis() - tFotoEnlace >= 200) {
+    tFotoEnlace = millis();
+    actualizarFoto();
+  }
 
   if (millis() - tLatido >= PERIODO_LATIDO_MS) {
     tLatido = millis();
