@@ -573,4 +573,12 @@ PERFIL_AVANCE_PREDETERMINADO = "agil"  # Elegido después de la primera prueba f
 # de avance no baja del de esta señal del perfil (ágil: 0,5 s).
 SISTEMA_SENAL_LENTO = "ZONA_ESCOLAR"
 
+# --sistema servidor (comunicacion/fuente_servidor.py). La URL se puede
+# cambiar en .env (SERVIDOR_URL) o con --servidor. Por defecto, la
+# laptop en el hotspot de Windows con el servidor de backend/ (npm start).
+SERVIDOR_URL = os.getenv("SERVIDOR_URL", "http://192.168.137.1:3000")
+SISTEMA_PERIODO_CONSULTA = 0.2  # s entre consultas al servidor (acordado: ~200 ms).
+SISTEMA_TIMEOUT_CONSULTA = 0.5  # s máximos de espera de una consulta.
+SISTEMA_SIN_RESPUESTA = 1.0  # s sin respuesta válida -> conectado=False (modo degradado, PARE de 3 s).
+
 _cargar_calibracion()

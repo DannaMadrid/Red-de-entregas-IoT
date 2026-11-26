@@ -11,7 +11,9 @@ Uso:
 --sistema conecta el robot con el sistema IoT de la red de entregas
 (control/sistema.py): "ninguno" (default) deja el comportamiento de
 siempre; "teclado" simula el sistema con teclas (l liberar PARE,
-r lluvia/LENTO, d DETENERSE, c conexión) para ensayar sin el ESP32.
+r lluvia/LENTO, d DETENERSE, c conexión) para ensayar sin el ESP32;
+"servidor" consulta al servidor puente de la laptop (backend/, npm start),
+en config.SERVIDOR_URL o en la URL de --servidor.
 
 --etapa controla hasta dónde llega el pipeline en cada fotograma, para
 poder probar con el robot real por partes en vez de depurar todo junto
@@ -261,7 +263,7 @@ def _ejecutar_con_recursos(argumentos, recursos) -> None:
 
     estado_linea = EstadoLinea()
     confirmador_senales = ConfirmadorSenales()
-    fuente_sistema = crear_fuente_sistema(argumentos.sistema)
+    fuente_sistema = crear_fuente_sistema(argumentos.sistema, argumentos.servidor)
     if fuente_sistema is not None:
         recursos.callback(fuente_sistema.cerrar)
         print(f"[main] sistema IoT: {fuente_sistema.nombre}")
@@ -475,8 +477,10 @@ def construir_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--detector", choices=["cnn", "clasico"], default="cnn")
-    parser.add_argument("--sistema", choices=["ninguno", "teclado"], default="ninguno",
-        help="Sistema IoT de entregas: ninguno (como antes) o teclado (ensayo sin ESP32)")
+    parser.add_argument("--sistema", choices=["ninguno", "teclado", "servidor"], default="ninguno",
+        help="Sistema IoT de entregas: ninguno (como antes), teclado (ensayo sin ESP32) o servidor")
+    parser.add_argument("--servidor", default=None,
+        help=f"URL del servidor puente para --sistema servidor (default: {config.SERVIDOR_URL})")
     parser.add_argument("--perfil", choices=list(config.PERFILES_AVANCE), default=config.PERFIL_AVANCE_PREDETERMINADO,
         help="Intervalos de avance: agil=0,25/0,125/0,5 s; original=1/0,5/2 s")
     parser.add_argument("--modelo", type=Path,

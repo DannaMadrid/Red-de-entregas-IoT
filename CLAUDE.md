@@ -22,8 +22,9 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 | `mini-entregas-iot/include/ajustes.h` | Umbrales, UID RFID, ángulos del servo | Calibrar fotoceldas (están en 2000) |
 | `mini-entregas-iot/lib/recorrido/` | Máquina de estados de la ronda, C++ puro | 63/63 pruebas (`pruebas_pc/prueba_recorrido.cpp`, g++) |
 | `mini-entregas-iot/src/integrado/` | `env:integrado`: todo el sistema, **sin WiFi** (log por Serial) | Escrito; falta primera compilación/ensayo real |
-| `mBot/proyectoRobot/visionRobot1/` | Robot: Python 3.13 (venv en `mBot/proyectoRobot/.venv`), OpenCV + CNN de señales, Bluetooth | Copia de IOT con PARE condicionado (ver abajo) |
-| `backend/`, `database/`, `frontend/` | Vacías | Por hacer |
+| `mBot/proyectoRobot/visionRobot1/` | Robot: Python 3.11 (venv en `mBot/proyectoRobot/visionRobot1/.venv`, el que tiene TensorFlow/Keras; `mBot/proyectoRobot/.venv` NO sirve para la CNN), OpenCV + CNN de señales, Bluetooth | Copia de IOT con PARE condicionado (ver abajo) |
+| `backend/` | Servidor puente Node + Express 5 (en memoria), contrato en su README, simulador del ESP32 | 16/16 pruebas (`npm test`); falta probar con el robot y el ESP32 reales |
+| `database/`, `frontend/` | Vacías | Por hacer |
 | `docs/`, `simulador/` | **No existen** (el contrato y la máquina JS del plan original nunca se hicieron) | Por hacer |
 
 ## Hardware y decisiones fijadas
@@ -39,7 +40,7 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 - Sensores analógicos solo en ADC1 (32–39) porque ADC2 no funciona con WiFi.
 
 ## Arquitectura acordada
-- Red: el ESP32 y el celular se conectan al **hotspot de Windows de la laptop** (2.4 GHz, laptop = 192.168.137.1). Sin internet.
+- Red: el ESP32 y el celular se conectan al **hotspot de Windows de la laptop** (2.4 GHz, laptop = 192.168.137.1). En la U el WiFi bloquea: la laptop toma internet de los datos del celular y comparte su hotspot (probado 2026-11-26: celular y DroidCam alcanzan 192.168.137.1:3000).
 - Servidor local en la laptop: **Node.js + Express + Socket.IO**; BD **SQLite con `node:sqlite`** (Node ≥ 22.13);
   frontend **React + Vite**. (Verificar `node --version` en la laptop antes de empezar.)
 - El **ESP32** lleva la máquina de la ronda y los actuadores, y envía al servidor latido (1 s) + eventos
@@ -66,12 +67,13 @@ apagados en bodega, rojo pendiente, verde entregado. La futura máquina JS/servi
 Firmware integrado: comandos por Serial `t n x a A 1 b B 2 l c v ?` (ver README de mini-entregas-iot, sección 6).
 
 ## Robot (copia IOT de visionRobot1)
-- `control/sistema.py` (`EstadoSistema`, `PermisoPare`, `FuenteTeclado`), `control/estados_sistema.py`
+- `control/sistema.py` (`EstadoSistema`, `PermisoPare`, `FuenteTeclado`), `comunicacion/fuente_servidor.py`
+  (`FuenteServidor`: GET `/api/robot/estado` cada 0,2 s en un hilo; >1 s sin respuesta = desconectado), `control/estados_sistema.py`
   (`MaquinaEstadosSistema`, hereda de `MaquinaEstados` sin modificarla), `utils/visualizacion_sistema.py`,
-  `config.SISTEMA_SENAL_LENTO`, `main.py --sistema ninguno|teclado`.
-- Pruebas: `..\.venv\Scripts\python.exe -m unittest pruebas.test_estados_sistema -v` (14) y las originales
+  `config.SISTEMA_SENAL_LENTO`, `config.SERVIDOR_URL` (o `SERVIDOR_URL` en `.env`), `main.py --sistema ninguno|teclado|servidor [--servidor URL]`.
+- Pruebas: `.venv\Scripts\python.exe -m unittest pruebas.test_estados_sistema pruebas.test_fuente_servidor -v` (14 + 13) y las originales
   `pruebas.test_estados pruebas.test_controlador pruebas.test_salida_asincrona` (21).
-- Ensayo: `..\.venv\Scripts\python.exe main.py --url "http://192.168.137.x:4747/video" --modelo resultados/senales_iteracion_2/ResNet50/ResNet50.keras --perfil agil --etapa completo --salida mbot --debug --sistema teclado`
+- Ensayo: `.venv\Scripts\python.exe main.py --url "http://192.168.137.x:4747/video" --modelo resultados/senales_1/ResNet50/ResNet50.keras --perfil agil --etapa completo --salida mbot --debug --sistema teclado`
   Teclas: `i` arrancar, `l` liberar PARE, `r` lluvia/LENTO, `d` DETENERSE, `c` conexión.
 
 ## Plan de ensayo (orden elegido por Danna) — estado al 2026-11-26

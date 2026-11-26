@@ -2,7 +2,7 @@
 control/estados_sistema.py), sin cámara, sin Bluetooth y sin ESP32.
 
 Correr desde visionRobot1:
-    ..\\.venv\\Scripts\\python.exe -m unittest pruebas.test_estados_sistema -v
+    .venv\\Scripts\\python.exe -m unittest pruebas.test_estados_sistema -v
 """
 
 import unittest

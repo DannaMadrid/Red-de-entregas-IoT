@@ -16,7 +16,8 @@ Este módulo es puro (sin OpenCV ni red) para poder probarlo con
 unittest. De dónde sale el EstadoSistema lo decide una FuenteSistema:
 - FuenteTeclado: teclas en la ventana de depuración, para ensayar el
   robot solo, sin ESP32 ni servidor.
-- (siguiente paso) una fuente que consulte al servidor de la laptop.
+- FuenteServidor (comunicacion/fuente_servidor.py): consulta al
+  servidor puente de la laptop (backend/), que recibe al ESP32.
 Sin fuente (--sistema ninguno) el robot se comporta exactamente igual
 que antes.
 """
@@ -141,10 +142,16 @@ class FuenteTeclado(FuenteSistema):
             print(f"[sistema] {'conectado' if self.conectado else 'SIN CONEXIÓN (modo degradado: PARE de 3 s)'}")
 
 
-def crear_fuente(nombre: str):
-    """Recibe el valor de --sistema. Devuelve la fuente o None ("ninguno")."""
+def crear_fuente(nombre: str, url_servidor: str = None):
+    """Recibe el valor de --sistema (y --servidor). Devuelve la fuente o
+    None ("ninguno")."""
     if nombre == "ninguno":
         return None
     if nombre == "teclado":
         return FuenteTeclado()
-    raise ValueError(f"--sistema debe ser ninguno o teclado, no {nombre!r}")
+    if nombre == "servidor":
+        # Import aquí: este módulo sigue sin depender de la red.
+        import config
+        from comunicacion.fuente_servidor import FuenteServidor
+        return FuenteServidor(url_servidor or config.SERVIDOR_URL)
+    raise ValueError(f"--sistema debe ser ninguno, teclado o servidor, no {nombre!r}")
