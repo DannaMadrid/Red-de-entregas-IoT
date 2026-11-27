@@ -6,6 +6,7 @@ Correr desde visionRobot1:
 """
 
 import unittest
+from unittest import mock
 
 import config
 from control.contratos import ResultadoLinea, ResultadoSenales
@@ -169,6 +170,12 @@ class PruebaRondaCompleta(unittest.TestCase):
     """Ronda imitando al ESP32: barrera, estación A (la fotocelda detiene
     al carro antes de que la cámara vea la señal), estación B (la cámara
     se detiene primero) y regreso a la barrera bajada."""
+
+    def setUp(self):
+        # Esta ronda supone una señal PARE en cada estación.
+        parche = mock.patch.object(config, "SISTEMA_PARE_EN_ESTACIONES", True)
+        parche.start()
+        self.addCleanup(parche.stop)
 
     def test_ronda(self):
         f = FuenteFija(estado="EN_BODEGA", liberaciones=0, orden=DETENERSE)

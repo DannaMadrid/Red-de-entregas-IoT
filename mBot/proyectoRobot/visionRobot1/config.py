@@ -573,6 +573,15 @@ PERFIL_AVANCE_PREDETERMINADO = "agil"  # Elegido después de la primera prueba f
 # de avance no baja del de esta señal del perfil (ágil: 0,5 s).
 SISTEMA_SENAL_LENTO = "ZONA_ESCOLAR"
 
+# Cómo es la pista (decide qué hace la liberación del pulsador de una estación):
+# - False (pista actual, 2026-11-27): el ÚNICO PARE es el de la barrera. En las
+#   estaciones el robot se detiene por la orden DETENERSE (fotocelda); al
+#   presionar el pulsador, su liberación se da por usada al salir de la
+#   estación, para que no sobre y abra la barrera bajada al regresar.
+# - True: cada estación tiene su propia señal PARE; la liberación del pulsador
+#   se guarda para ese PARE.
+SISTEMA_PARE_EN_ESTACIONES = False
+
 # --sistema servidor (comunicacion/fuente_servidor.py). La URL se puede
 # cambiar en .env (SERVIDOR_URL) o con --servidor. Por defecto, la
 # laptop en el hotspot de Windows con el servidor de backend/ (npm start).

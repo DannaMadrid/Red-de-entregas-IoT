@@ -149,7 +149,7 @@ varios emparejados, se distinguen solo por la MAC.
 ## Pruebas sin hardware
 
 ```powershell
-# Sistema IoT del robot (teclado, servidor, PARE condicionado, ronda completa): 27 pruebas
+# Sistema IoT del robot (teclado, servidor, PARE condicionado, ronda completa): 29 pruebas
 .venv\Scripts\python.exe -m unittest pruebas.test_estados_sistema pruebas.test_fuente_servidor -v
 # Pruebas originales del robot (máquina de estados, controlador, salida Bluetooth): 21 pruebas
 .venv\Scripts\python.exe -m unittest pruebas.test_estados pruebas.test_controlador pruebas.test_salida_asincrona -v
@@ -172,4 +172,8 @@ Reglas del sistema (detalle en el `CLAUDE.md` del repo):
 - **Orden:** bodega y estaciones → DETENERSE; aproximándose a una estación o lluvia en la ronda → LENTO;
   si no, NORMAL.
 - **Liberaciones:** suben con la tarjeta de salida y con cada pulsador. Cada una abre un solo PARE.
+- **Pista con un solo PARE (el de la barrera):** `config.SISTEMA_PARE_EN_ESTACIONES = False` (el valor
+  actual). En las estaciones el robot se detiene por DETENERSE (fotocelda), y la liberación del pulsador
+  se gasta al salir de la estación: así, al regresar, la barrera solo se abre con la tarjeta. Si algún
+  día se pone una señal PARE en cada estación, cambiar a `True`.
 - **Sin conexión:** el robot vuelve al PARE de 3 s del original.

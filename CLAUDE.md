@@ -72,6 +72,10 @@ Todo se registra en una base de datos y se ve en una aplicación web.
     barrera bajada al volver.
   - **Caducidad**: al entrar el ESP32 a EN_BODEGA, APROXIMANDO_x o EN_ESTACION_x, el robot descarta
     liberaciones no usadas. DETENERSE es respaldo de la cámara y no gasta liberaciones.
+  - **Pista con un solo PARE** (la actual, `config.SISTEMA_PARE_EN_ESTACIONES = False`): en las estaciones
+    lo detiene DETENERSE (fotocelda); al pasar a ENTREGADO_x, si el robot no está en PARE, la liberación del
+    pulsador se da por usada. Sin esto sobraba y abría la barrera bajada al regresar (ensayo 2026-11-27,
+    pruebas `PruebasPistaConUnSoloPare`). Con PARE impreso en cada estación: `True`.
   - Sin conexión: el robot vuelve al PARE original de 3 s (modo degradado).
 
 ## Máquina de la ronda (`lib/recorrido`)
@@ -90,7 +94,7 @@ Firmware integrado: comandos por Serial `t n x a A 1 b B 2 l c v ?` (ver README 
   (`FuenteServidor`: GET `/api/robot/estado` cada 0,2 s en un hilo; >1 s sin respuesta = desconectado), `control/estados_sistema.py`
   (`MaquinaEstadosSistema`, hereda de `MaquinaEstados` sin modificarla), `utils/visualizacion_sistema.py`,
   `config.SISTEMA_SENAL_LENTO`, `config.SERVIDOR_URL` (o `SERVIDOR_URL` en `.env`), `main.py --sistema ninguno|teclado|servidor [--servidor URL]`.
-- Pruebas: `.venv\Scripts\python.exe -m unittest pruebas.test_estados_sistema pruebas.test_fuente_servidor -v` (14 + 13) y las originales
+- Pruebas: `.venv\Scripts\python.exe -m unittest pruebas.test_estados_sistema pruebas.test_fuente_servidor -v` (14 + 15) y las originales
   `pruebas.test_estados pruebas.test_controlador pruebas.test_salida_asincrona` (21).
 - Ensayo: `.venv\Scripts\python.exe main.py --url "http://192.168.137.x:4747/video" --modelo resultados/senales_1/ResNet50/ResNet50.keras --perfil agil --etapa completo --salida mbot --debug --sistema teclado`
   Teclas: `i` arrancar, `l` liberar PARE, `r` lluvia/LENTO, `d` DETENERSE, `c` conexión.
