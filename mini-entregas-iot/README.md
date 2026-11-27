@@ -92,6 +92,20 @@ hotspot debe estar en **2,4 GHz** (el ESP32 no ve 5 GHz). El servidor (`npm star
 debe estar corriendo; el ESP32 le envía un latido cada 1 s y cada evento al instante.
 En el monitor, `?` muestra también el estado del WiFi: `http=200` y `pendientes=0` = todo llega.
 
+**Cambiar de red sin reprogramar** (por ejemplo, del hotspot de la laptop al del celular). En el monitor
+se escribe la línea completa y Enter; queda guardado en la flash del ESP32 y sobrevive al apagado:
+
+| Comando | Qué hace |
+|---|---|
+| `#wifi Galaxy A36` | Nombre de la red (puede tener espacios); reconecta |
+| `#clave laclave` | Clave de la red; reconecta |
+| `#servidor 192.168.43.25` | IP de la laptop en esa red (puerto 3000 por defecto; también `IP:puerto` o la URL completa) |
+| `#red` | Muestra la red, el servidor y la IP del ESP32 |
+| `#olvidar` | Borra lo guardado y vuelve a `credenciales.h` / `ajustes.h` |
+
+La IP de la laptop la imprime el servidor al arrancar (`npm start`), en la línea `(Wi-Fi)`. Al cambiar
+de red hay que repetir `#servidor` si esa IP cambió.
+
 Comandos en el monitor para ensayar sin el carro: `t` tarjeta ok, `n` tarjeta mala,
 `a`/`A`/`1` cerca/fotocelda/pulsador A, `b`/`B`/`2` lo mismo en B, `l` lluvia simulada,
 `c` calor simulado, `x` cancelar ronda, `v` lecturas crudas, `?` estado.

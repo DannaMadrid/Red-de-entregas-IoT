@@ -1,145 +1,175 @@
-# Robot seguidor de línea con cinco CNN de señales
+# Robot de la red de mini-entregas IoT (mBot + cámara + CNN)
 
-Extensión de [visionRobot1, rama feature/control-movimiento](https://github.com/stfrancoc/visionRobot1/tree/feature/control-movimiento), basada en el commit `77a695982a9b997e79e8e5823f89c7a39527fac1`. Integra el entrenador del proyecto `5_cnns` con el seguimiento de línea, la máquina de estados y la comunicación Bluetooth del robot original.
+El robot sigue la línea con la cámara del celular, reconoce señales impresas en la pista con una red
+neuronal (PARE, SIGA, VELOCIDAD_60, ZONA_ESCOLAR) y le envía al mBot comandos por Bluetooth. En este
+proyecto además **obedece al sistema IoT**: el servidor de la laptop le dice si ir NORMAL, LENTO o
+DETENERSE, y en un PARE solo sigue cuando el sistema lo autoriza (tarjeta RFID o pulsador de la estación).
 
-## Señales y comportamiento
+Visión general del proyecto: [README principal](../../../README.md). Cómo se entrenaron las CNN:
+[`docs/CNN_ENTRENAMIENTO.md`](docs/CNN_ENTRENAMIENTO.md).
 
-| Carpeta | Etiqueta de salida | Perfil ágil (predeterminado) | Perfil original |
-|---|---|---|---|
-| `dataset/0` | `PARE` | Parar 3 segundos; conservar intervalo anterior | Igual |
-| `dataset/1` | `SIGA` | Avance cada 0,25 segundos | Cada 1 segundo |
-| `dataset/2` | `VELOCIDAD_60` | Avance cada 0,125 segundos | Cada 0,5 segundos |
-| `dataset/3` | `ZONA_ESCOLAR` | Avance cada 0,5 segundos | Cada 2 segundos |
+> Todos los comandos se ejecutan **desde esta carpeta** (`mBot\proyectoRobot\visionRobot1`) y con
+> **`.venv\Scripts\python.exe`**. No usar `..\.venv`: ese no tiene TensorFlow y da
+> `ModuleNotFoundError: No module named 'keras'`.
 
-Los intervalos controlan la frecuencia de `Robot.adelante()`. El firmware recibe pulsos discretos; la etiqueta de 60 km/h no implica esa velocidad física. Los giros mantienen su propia frecuencia de corrección. El último intervalo persiste si no hay señal; el inicial corresponde a SIGA del perfil seleccionado. Usar `--perfil original` para reproducir los intervalos de la primera ronda; `--perfil agil` es el predeterminado del programa. [Revisión de la primera prueba física](docs/PRIMER_TEST.md).
+---
 
-## Instalación y datos
+## Hoja rápida de comandos
 
-Python 3.12. Desde esta carpeta puede reutilizarse el entorno del proyecto padre:
+Cambia `192.168.137.XXX` por la IP que muestra la app **DroidCam** en el celular ("WiFi IP").
 
-```powershell
-..\.venv\Scripts\python.exe -m pip install -r requirements.txt
-..\.venv\Scripts\python.exe -m entrenamiento.preparar --origen ..\dataset
-```
-
-En una máquina nueva, crear un entorno e instalar los requisitos antes de ejecutar los mismos módulos con su Python.
-
-`entrenamiento.preparar` lee solo las carpetas `0–3`, corrige EXIF, convierte HEIC, copia JPEG a `dataset/` y genera recortes en `datos_preparados/`. Conserva las fotos de origen. El detector propone regiones rojas, verdes y amarillas, con filtros de área/aspecto/extensión; la CNN determina la clase. Se usa el mismo localizador en fotografías y video. Una foto sin propuesta válida se registra y excluye; no se sustituye silenciosamente por el fondo completo.
-
-Artefactos de preparación:
-
-- `manifiesto.json`: procedencia, hashes, conversiones, duplicados y rectángulos.
-- `rechazados.json`: errores y fotos sin recorte válido.
-- `particiones.csv`: división estratificada persistente 70/20/10, semilla 42.
-- `resumen.json`: conteos y etiquetas.
-
-Los duplicados exactos por archivo o píxeles no se repiten entre particiones. La división sucede antes de cualquier eventual aumento de datos. Esta versión no usa aumento: entrena la cabeza sobre características congeladas. La lista del manifiesto es la fuente de verdad; archivos antiguos no referenciados no participan en el entrenamiento.
-
-## Entrenar las cinco CNN
+### 0. ¿El mBot responde? (sin cámara ni CNN)
 
 ```powershell
-..\.venv\Scripts\python.exe -m entrenamiento.main
-# Continuar una corrida interrumpida sin repetir modelos completados:
-..\.venv\Scripts\python.exe -m entrenamiento.main --reanudar
-# Ejemplo de corrida distinta:
-..\.venv\Scripts\python.exe -m entrenamiento.main --modelos MobileNet --experimento prueba_mobile --epocas 10
+.venv\Scripts\python.exe -m pruebas.probar_conexion_mbot           # solo conecta y envía "parar"
+.venv\Scripts\python.exe -m pruebas.probar_conexion_mbot --mover   # avance corto de 0,3 s
+.venv\Scripts\python.exe -m pruebas.probar_conexion_mbot --mac 00:1B:10:21:2C:34 --mover   # otra MAC
 ```
 
-Se entrenan VGG16, VGG19, MobileNet, ResNet50 y DenseNet121, secuencialmente. Configuración inicial: entrada 224×224 RGB, lote 32, Adam `1e-3`, Dropout 0,3, máximo 10 épocas y paciencia 5 por `val_loss`, restaurando los mejores pesos. ImageNet se descarga solo si no está en la caché de Keras.
-
-La base ImageNet está congelada. Sus características con global average pooling se calculan una vez y se guardan en disco; la cabeza Dropout + Dense aprende sobre ellas. Es equivalente a repetir esa misma base congelada en cada época y reduce el costo de CPU. No se cachean todas las fotos originales en RAM. Para cambiar la arquitectura, el preprocesamiento o el tamaño, usar un experimento nuevo y regenerar las características.
-
-`resultados/senales_1/` contiene la configuración, copia de las particiones, comparación CSV, curvas, selección por F1 macro de **validación**, y una carpeta por modelo con:
-
-- `<modelo>.keras` y `metadatos.json`: modelo completo con pesos y contrato de etiquetas/preprocesamiento.
-- Historial, métricas, reporte por clase, matriz de confusión y curvas de pérdida.
-- `predicciones_test.csv`: las probabilidades de cada foto de prueba.
-- Latencia mediana y p95 sobre diez inferencias completas, después de calentamiento; excluye lectura y resize y no representa los FPS completos del robot.
-
-TensorFlow instalado en Windows usa CPU. Los resultados provienen de fotos similares de una misma pista/sesión; deben verificarse con nuevos videos y otras condiciones de iluminación antes de atribuirles capacidad de generalización.
-
-## Evaluar y predecir sin entrenar
-
-Después de la primera ronda se reentrenó ResNet50 con giros de 0/90/180/270 grados e iluminación variable, exclusivamente en entrenamiento. Se preservaron las 107 fotos de validación y 54 de prueba; no se usaron capturas del debug para entrenar:
+### 1. Ver lo que ve la cámara, sin mover el robot (calibrar, revisar el PARE)
 
 ```powershell
-..\.venv\Scripts\python.exe -m entrenamiento.reentrenar
-..\.venv\Scripts\python.exe -m entrenamiento.evaluar --modelo resultados/senales_iteracion_2/ResNet50/ResNet50.keras
+.venv\Scripts\python.exe main.py --url "http://192.168.137.XXX:4747/video" --modelo resultados/senales_1/ResNet50/ResNet50.keras --etapa vision --debug
 ```
 
-El nuevo modelo se guarda por separado en `resultados/senales_iteracion_2/ResNet50/`; su `seleccion.json` decide entre ambos por validación. El F1 macro de validación subió de 0,9720 a 0,9815; el acierto de prueba se mantuvo en 96,30 %. La inferencia ahora usa un grafo trazado y calentado una vez al cargar, manteniendo el mismo preprocesamiento y probabilidades.
+Empuja el robot con la mano hacia una señal: debe aparecer `disparo=True` en la ventana antes de que la
+señal salga de la imagen.
+
+### 2. Robot real con el teclado (ensayo sin ESP32 ni servidor)
 
 ```powershell
-..\.venv\Scripts\python.exe -m entrenamiento.evaluar
-..\.venv\Scripts\python.exe -m entrenamiento.evaluar --modelo resultados/senales_1/ResNet50/ResNet50.keras
-..\.venv\Scripts\python.exe predecir.py "..\dataset\0\20261027_095759.jpg"
-..\.venv\Scripts\python.exe predecir.py "foto.jpg" --modelo resultados/senales_1/ResNet50/ResNet50.keras
-..\.venv\Scripts\python.exe predecir.py "recorte.jpg" --recorte
+.venv\Scripts\python.exe main.py --url "http://192.168.137.XXX:4747/video" --modelo resultados/senales_1/ResNet50/ResNet50.keras --perfil agil --etapa completo --salida mbot --debug --sistema teclado
 ```
 
-La evaluación recarga el archivo exportado y escribe `evaluacion_recargada.json`; incluye la fracción de fotos con confianza ≥0,80. El CLI de predicción devuelve una lista de candidatos con sus probabilidades; una lista vacía significa que no encontró una región de señal. No aplica confirmación temporal a una foto aislada.
+### 3. Robot con el sistema completo (ESP32 + servidor)
 
-Uso de la clase Python:
-
-```python
-from vision.clasificador_senales import ClasificadorSenales
-
-predictor = ClasificadorSenales("resultados/senales_1/MobileNet/MobileNet.keras")
-resultado = predictor.predecir("recorte.jpg")
-# O un recorte de OpenCV:
-# resultado = predictor.predecir(recorte_bgr, orden_color="BGR")
-print(resultado["identificador"], resultado["nombre"], resultado["confianza"])
-```
-
-La clase clasifica una imagen de señal ya recortada y carga los pesos una sola vez. Para fotografías completas, usar primero `vision.propuestas_senales.proponer_senales`, como hace el CLI. Matrices RGB/BGR deben tener tres canales y valores en [0,255]. Mantener `metadatos.json` junto al `.keras`; inferencia no necesita dataset, Internet ni pesos ImageNet externos. El softmax siempre elige entre cuatro clases; la confianza por sí sola no garantiza rechazar objetos desconocidos.
-
-## Ejecutar el robot
+Primero el servidor, en otra terminal: `cd ..\..\..\backend` y `npm start`. Sin ESP32, también
+`npm run simular` en una tercera terminal.
 
 ```powershell
-# Solo percepción, sin mover el robot:
-..\.venv\Scripts\python.exe main.py --camara 0 --debug
-# Mostrar decisiones, sin enviar:
-..\.venv\Scripts\python.exe main.py --video videos/ensayo.mp4 --etapa comandos --salida nula --debug
-# Registrar pulsos, sin Bluetooth:
-..\.venv\Scripts\python.exe main.py --url http://192.168.1.50:8080/video --etapa completo --salida registro --debug
-# Robot físico: presionar 'i' en la ventana para iniciar:
-..\.venv\Scripts\python.exe main.py --url http://192.168.1.50:8080/video --etapa completo --salida mbot --debug
-# Segunda ronda, cámara y modelo usados en la revisión:
-..\.venv\Scripts\python.exe main.py --url "http://192.168.137.190:4747/video" --modelo resultados/senales_iteracion_2/ResNet50/ResNet50.keras --perfil agil --etapa completo --salida mbot --debug
+# Sin mover el mBot (los comandos se imprimen en la consola):
+.venv\Scripts\python.exe main.py --url "http://192.168.137.XXX:4747/video" --modelo resultados/senales_1/ResNet50/ResNet50.keras --etapa completo --salida consola --debug --sistema servidor --servidor http://127.0.0.1:3000
+
+# Con el mBot:
+.venv\Scripts\python.exe main.py --url "http://192.168.137.XXX:4747/video" --modelo resultados/senales_1/ResNet50/ResNet50.keras --perfil agil --etapa completo --salida mbot --debug --sistema servidor --servidor http://127.0.0.1:3000
 ```
 
-`--modelo` permite seleccionar cualquiera de las cinco CNN. MobileNet es la predeterminada para el robot. `--detector clasico` conserva el detector PARE/SIGA del reto anterior para comparación y calibración.
-
-La CNN corre en un trabajador con una sola casilla: un fotograma nuevo reemplaza al pendiente; nunca se acumula una cola. La confirmación exige confianza ≥0,80 y presencia en 3 de las últimas 5 **inferencias nuevas**, además de cruzar `Y_DISPARO`. Un resultado caduca al superar un segundo desde la entrega del fotograma al trabajador. Volver a consultar el mismo resultado no cuenta como otra inferencia. PARE solo se rearma después de cinco inferencias consecutivas sin PARE visible. La parada tiene prioridad sobre los pulsos y descarta movimientos pendientes.
-
-Cada ejecución crea `resultados/telemetria/<fecha_hora>/`, conservando las rondas anteriores. Guarda configuración (sin la MAC), métricas del ciclo, tiempo del trabajador CNN, edad de resultados y decisiones por fotograma. En etapa completa escribe también `comandos.csv`: con Bluetooth se registra debajo de la salida asíncrona, después de un envío exitoso, usando el instante de inicio del envío. Las filas de parada de emergencia/cierre no llevan una señal asociada; se correlacionan por tiempo con la telemetría. Los modos `vision` y `comandos` no abren Bluetooth ni envían comandos. La falta de un modelo válido produce un error; no cambia automáticamente al detector clásico.
-
-La alternancia entre giro/avance del ciclo principal avanza al admitir un pulso para envío, en lugar de avanzar con cada fotograma. Si aún no corresponde avanzar, mantiene las correcciones de giro necesarias. El filtro geométrico de propuestas descarta formas triangulares de fondo, como la madera observada en la grabación.
-
-Calibrar con el robot: `ROTACION`, `FILA_CHASIS`, `ROI_SENALES_*`, `Y_DISPARO`, rangos `CNN_RANGOS_HSV`, confianza, caducidad y `INTERVALOS_AVANCE`. Los valores de orientación/ROI se heredaron del robot original. La zona recortada debe permitir ver una señal completa antes de que salga de la ROI; la configuración depende del montaje de la cámara. Los giros del firmware también desplazan el robot y afectan la velocidad efectiva.
-
-## Pruebas y entrega
+### 4. Robot como era antes del proyecto IoT (PARE de 3 s, sin sistema)
 
 ```powershell
-..\.venv\Scripts\python.exe -m unittest discover -s pruebas -v
-# Fotos reales de validación, reloj y línea simulados, sin Bluetooth:
-..\.venv\Scripts\python.exe -m pruebas.demostracion_cnn
-# Flujo main.py con 400 fotogramas compuestos y reloj real (~20 segundos):
-..\.venv\Scripts\python.exe -m pruebas.probar_pipeline_cnn
+.venv\Scripts\python.exe main.py --url "http://192.168.137.XXX:4747/video" --modelo resultados/senales_1/ResNet50/ResNet50.keras --perfil agil --etapa completo --salida mbot --debug --sistema ninguno
 ```
 
-Incluye las pruebas originales y pruebas de intervalos, prioridad de parada, PARE de tres segundos, rearme, confirmación, ausencia/baja confianza, descarte de fotogramas, particiones y exportaciones de los cinco modelos. Las pruebas de pesos reales se omiten si todavía no se entrenaron. No se ha validado con cámara ni robot físico.
+### Sin celular: cámara de la laptop
 
-Fotos, recortes, cachés y pesos quedan disponibles localmente y excluidos de Git. El código y los informes resumidos de `docs/` permiten revisar el trabajo; para reproducirlo, proporcionar las fotos y ejecutar preparación/entrenamiento. La documentación del reto anterior queda como antecedente en `docs/ROBOT_ORIGINAL.md`.
+Cambia `--url "http://..."` por `--camara 0`. No hay pista que seguir, pero sirve para ver si el sistema
+(órdenes, conexión con el servidor) funciona.
 
-Para completar el fork remoto cuando la cuenta esté autenticada:
+---
+
+## Teclas (en la ventana del debug, no en la terminal)
+
+| Tecla | Qué hace | Cuándo |
+|---|---|---|
+| `i` | **Arrancar**: empieza a enviar comandos al mBot (con `--salida mbot` arranca quieto) | Siempre |
+| `q` o `Esc` | Salir (el mBot recibe "parar") | Siempre |
+| `s` | Guardar una captura del mosaico en `capturas/` | Siempre |
+| `l` | Liberar un PARE (como pasar la tarjeta o presionar el pulsador) | `--sistema teclado` |
+| `r` | Lluvia sí/no (orden LENTO) | `--sistema teclado` |
+| `d` | DETENERSE sí/no | `--sistema teclado` |
+| `c` | Conexión sí/no (sin conexión = PARE de 3 s, como el robot original) | `--sistema teclado` |
+| espacio / `n` | Pausar / avanzar un fotograma | Solo con `--video` |
+
+Con `--sistema teclado`:
+- Presiona `l` **cuando el robot ya esté detenido en el PARE**. Las `l` presionadas antes de `i` no cuentan.
+- Cada `l` abre **un solo** PARE. Si presionas `l` antes de llegar a un PARE, ese PARE se pasará sin parar.
+
+---
+
+## Opciones de `main.py`
+
+| Opción | Valores | Para qué |
+|---|---|---|
+| `--url` / `--camara` / `--video` | URL de DroidCam / índice / archivo | De dónde sale la imagen (**una** de las tres, obligatoria) |
+| `--etapa` | `vision` (default), `comandos`, `completo` | `vision`: solo mira. `comandos`: decide pero no envía. `completo`: envía |
+| `--salida` | `consola` (default), `mbot`, `registro`, `nula` | Adónde van los comandos. `mbot` = Bluetooth real |
+| `--sistema` | `ninguno` (default), `teclado`, `servidor` | Quién da las órdenes del sistema IoT |
+| `--servidor` | URL | Servidor para `--sistema servidor`. En la misma laptop: `http://127.0.0.1:3000` |
+| `--perfil` | `agil` (default), `original` | Velocidades: ágil = avance cada 0,25 s (SIGA), 0,125 s (VELOCIDAD_60), 0,5 s (ZONA_ESCOLAR) |
+| `--modelo` | ruta `.keras` | CNN de señales. Usar `resultados/senales_1/ResNet50/ResNet50.keras` |
+| `--debug` | — | Muestra la ventana (sin ella no hay teclas) |
+
+## Archivo `.env` (no se sube a git)
+
+Copia `.env.example` como `.env` y completa:
+
+| Variable | Qué es | ¿La usa `main.py`? |
+|---|---|---|
+| `MAC_MBOT` | MAC Bluetooth del mBot | **Sí** (con `--salida mbot`) |
+| `SERVIDOR_URL` | Servidor por defecto para `--sistema servidor` | Sí, si no se pasa `--servidor` (default `http://192.168.137.1:3000`) |
+| `CAMERA_URL` | URL de DroidCam | **No**: la cámara siempre se da con `--url` |
+
+Para ver la MAC de cada mBot emparejado (en PowerShell):
+`Get-PnpDevice -Class Bluetooth | Where-Object InstanceId -like 'BTHENUM\DEV_*' | Select FriendlyName, InstanceId`.
+La MAC son los 12 caracteres después de `DEV_`. **Ojo: todos los mBot se llaman "Makeblock"**; si hay
+varios emparejados, se distinguen solo por la MAC.
+
+---
+
+## Cómo saber qué está pasando
+
+- **Franja inferior de la ventana** (con `--sistema`): estado del recorrido, orden, liberaciones y si
+  el robot está `PARE: ESPERANDO LIBERACION` o `DETENIDO POR EL SISTEMA`.
+- **Texto de la ventana:** `senal=PARE p=0.98 disparo=False` = ve el PARE pero aún no está lo bastante
+  cerca para frenar; se detiene cuando `disparo=True` (línea naranja).
+- **Consola:** `[sistema] orden NORMAL -> LENTO`, `[sistema] recorrido ... -> ...`, `[servidor] ...` y
+  cada comando enviado (`Comando enviado: w`).
+- **Telemetría:** cada ejecución crea `resultados/telemetria/<fecha_hora>/` con `comandos.csv` (cada
+  comando con su estado e intervalo), `metricas_eventos.csv` (cambios de estado) y
+  `metricas_fotogramas.csv` (señal vista, confianza, `en_disparo` por fotograma). La ruta se imprime
+  al arrancar: `[main] registros: ...`.
+
+---
+
+## Problemas que ya nos pasaron
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `ModuleNotFoundError: No module named 'keras'` | Se usó `..\.venv` | Usar `.venv\Scripts\python.exe` |
+| `No se pudo abrir la fuente de video` / `Failed to resolve hostname` | IP de la cámara mal escrita o celular en otra red | Copiar la IP de DroidCam; celular y laptop en el mismo hotspot |
+| `TimeoutError: [WinError 10060]` al conectar | El mBot no está emparejado con esta laptop, está apagado o lo tiene otro programa (mBlock) | Emparejar en Configuración → Bluetooth; cerrar mBlock; probar con `probar_conexion_mbot` |
+| **"Conexión establecida", salen `Comando enviado: w`, pero el mBot no se mueve** | **La MAC del `.env` es de otro mBot** (hay varios "Makeblock" emparejados), baterías bajas, o el mBot no tiene el firmware del docente | Apagar tu mBot: si `probar_conexion_mbot` igual conecta, esa MAC no es la tuya. Probar la otra con `--mac ... --mover`. Cambiar pilas. El firmware debe ser el que entiende `w s a d x` |
+| La CNN ve el PARE (`senal=PARE`) pero nunca `disparo=True` y no se detiene | Cámara mal montada (más baja que en el trípode): la señal sale de la zona de señales antes de cruzar la línea naranja | Usar el **trípode**. No cambiar `Y_DISPARO` en `config.py` con un soporte provisional |
+| Muchos `LINEA_PERDIDA` / giros de búsqueda | Cámara movida o inestable | Fijar el celular en el trípode |
+| Termina en `DETENIDO` | Línea perdida más tiempo del máximo: protección del robot (no es el sistema) | Volver a poner el robot sobre la línea y reiniciar |
+| La franja dice `sin conexion -> PARE de 3 s` con `--sistema servidor` | El servidor no está corriendo, URL equivocada, o el ESP32 lleva > 3 s sin latido | `npm start` en `backend`; usar `--servidor http://127.0.0.1:3000`; revisar el ESP32 |
+
+---
+
+## Pruebas sin hardware
 
 ```powershell
-gh auth login --hostname github.com --web
-gh auth switch --user miguelfsociety
-gh repo fork stfrancoc/visionRobot1 --clone=false
-git remote add origin https://github.com/miguelfsociety/visionRobot1.git
-git push -u origin feature/cnn-senales
+# Sistema IoT del robot (teclado, servidor, PARE condicionado, ronda completa): 27 pruebas
+.venv\Scripts\python.exe -m unittest pruebas.test_estados_sistema pruebas.test_fuente_servidor -v
+# Pruebas originales del robot (máquina de estados, controlador, salida Bluetooth): 21 pruebas
+.venv\Scripts\python.exe -m unittest pruebas.test_estados pruebas.test_controlador pruebas.test_salida_asincrona -v
 ```
 
-La copia local conserva `upstream` apuntando al repositorio original. El fork remoto y su publicación requieren credenciales válidas de `miguelfsociety`.
+---
+
+## Dónde está cada cosa (lo agregado para el proyecto IoT)
+
+| Archivo | Qué hace |
+|---|---|
+| `control/sistema.py` | `EstadoSistema`, `PermisoPare` (cuenta liberaciones usadas), `FuenteTeclado` |
+| `comunicacion/fuente_servidor.py` | `FuenteServidor`: pregunta al servidor cada 0,2 s en un hilo; > 1 s sin respuesta = sin conexión |
+| `control/estados_sistema.py` | `MaquinaEstadosSistema`: la máquina original + PARE condicionado, LENTO y DETENERSE |
+| `utils/visualizacion_sistema.py` | Franja con el estado del sistema en la ventana |
+| `pruebas/probar_conexion_mbot.py` | Prueba aislada del Bluetooth |
+| `config.py` | `SISTEMA_SENAL_LENTO`, `SERVIDOR_URL`, `SISTEMA_PERIODO_CONSULTA`, `SISTEMA_SIN_RESPUESTA`; y los parámetros de visión (`Y_DISPARO`, ROI...) que se calibran con el trípode |
+
+Reglas del sistema (detalle en el `CLAUDE.md` del repo):
+- **Orden:** bodega y estaciones → DETENERSE; aproximándose a una estación o lluvia en la ronda → LENTO;
+  si no, NORMAL.
+- **Liberaciones:** suben con la tarjeta de salida y con cada pulsador. Cada una abre un solo PARE.
+- **Sin conexión:** el robot vuelve al PARE de 3 s del original.

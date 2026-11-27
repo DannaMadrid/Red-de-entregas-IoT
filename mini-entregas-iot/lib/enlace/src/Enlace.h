@@ -77,3 +77,28 @@ size_t armarSync(char* buffer, size_t tam, const char* boot, const FotoEnlace& f
 // Lee {"ack": N} de la respuesta. Devuelve true y deja N en ack si lo
 // encontró; false si la respuesta no trae un ack válido.
 bool leerAck(const char* respuesta, uint32_t& ack);
+
+// ---------------------------------------------------------------------
+//  Configuración de red por el monitor Serial (sin reprogramar el ESP32)
+// ---------------------------------------------------------------------
+// Convierte lo que escribe el operario en la URL completa del sync:
+//   "192.168.43.25"       -> "http://192.168.43.25:3000/api/esp32/sync"
+//   "192.168.43.25:3001"  -> "http://192.168.43.25:3001/api/esp32/sync"
+//   "http://..."          -> se copia tal cual (URL completa)
+// Devuelve false (y no toca salida) si no es una IPv4 válida, el puerto
+// no está entre 1 y 65535, o no cabe en el buffer.
+bool armarUrlServidor(const char* entrada, char* salida, size_t tam);
+
+enum class ComandoRed : uint8_t {
+  NINGUNO,   // la línea no es un comando de red
+  SERVIDOR,  // #servidor <ip | ip:puerto | url>
+  WIFI,      // #wifi <nombre de la red, puede tener espacios>
+  CLAVE,     // #clave <clave>
+  VER,       // #red      (mostrar la configuración)
+  OLVIDAR,   // #olvidar  (volver a los valores de credenciales.h / ajustes.h)
+  INVALIDO,  // empieza con # pero no se reconoce o le falta el valor
+};
+
+// Interpreta una línea completa (sin el salto de línea). Copia en valor el
+// texto después del comando, sin espacios al inicio ni al final.
+ComandoRed interpretarComandoRed(const char* linea, char* valor, size_t tam);

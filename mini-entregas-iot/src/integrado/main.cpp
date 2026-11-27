@@ -32,6 +32,7 @@
 #include <DHT.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <Preferences.h>
 #include <esp_random.h>
 #include "pines.h"
 #include "ajustes.h"
@@ -62,6 +63,15 @@ FotoEnlace foto;
 SemaphoreHandle_t candado = nullptr;
 TaskHandle_t tareaRed = nullptr;
 char boot[9];             // id de este arranque (8 hex aleatorios): el servidor reinicia el seq al verlo cambiar
+
+// Red WiFi y servidor. Por defecto salen de credenciales.h y ajustes.h; con
+// los comandos #wifi, #clave y #servidor del monitor se cambian sin
+// reprogramar y quedan guardados en la flash (sobreviven al apagado).
+// Los escribe solo el loop; la tarea de red los lee con tomar()/soltar().
+Preferences preferencias;
+char wifiSsid[33];
+char wifiClave[65];
+char servidorUrl[128];
 bool hayNovedad = false;  // el loop registró un evento: avisar a la tarea de red
 
 void tomar() { xSemaphoreTake(candado, portMAX_DELAY); }
@@ -406,8 +416,10 @@ const char* textoWifi(wl_status_t s) {
 
 // Un POST /api/esp32/sync. Devuelve true si el servidor confirmó.
 bool enviarSync(char* cuerpo, size_t tam) {
+  char url[sizeof(servidorUrl)];
   tomar();
   size_t n = armarSync(cuerpo, tam, boot, foto, cola, MAX_EVENTOS_POR_SYNC);
+  strcpy(url, servidorUrl);
   soltar();
   if (n == 0) {
     Serial.println("[wifi] ERROR: el JSON del sync no cupo en el buffer");
@@ -417,7 +429,7 @@ bool enviarSync(char* cuerpo, size_t tam) {
   HTTPClient http;
   http.setConnectTimeout(TIMEOUT_HTTP_MS);
   http.setTimeout(TIMEOUT_HTTP_MS);
-  if (!http.begin(SERVIDOR_SYNC_URL)) {
+  if (!http.begin(url)) {
     ultimoCodigoHttp = -1;
     return false;
   }
@@ -438,7 +450,7 @@ bool enviarSync(char* cuerpo, size_t tam) {
   } else if (codigo != anterior) {
     // Avisar solo cuando cambia, para no llenar el monitor cada segundo.
     if (codigo > 0) Serial.printf("[wifi] el servidor respondió %d: %s\n", codigo, http.getString().c_str());
-    else Serial.printf("[wifi] sin respuesta de %s (%s)\n", SERVIDOR_SYNC_URL, http.errorToString(codigo).c_str());
+    else Serial.printf("[wifi] sin respuesta de %s (%s)\n", url, http.errorToString(codigo).c_str());
   }
   http.end();
   if (ok && anterior != 200) Serial.println("[wifi] servidor OK: enviando latidos y eventos");
@@ -457,9 +469,13 @@ void tareaEnlace(void*) {
 
     wl_status_t estado = WiFi.status();
     if (estado != estadoAntes) {
-      if (estado == WL_CONNECTED)
-        Serial.printf("[wifi] conectado a \"%s\", IP %s\n", WIFI_SSID, WiFi.localIP().toString().c_str());
-      else
+      if (estado == WL_CONNECTED) {
+        char ssid[sizeof(wifiSsid)];
+        tomar();
+        strcpy(ssid, wifiSsid);
+        soltar();
+        Serial.printf("[wifi] conectado a \"%s\", IP %s\n", ssid, WiFi.localIP().toString().c_str());
+      } else
         Serial.printf("[wifi] %s\n", textoWifi(estado));
       estadoAntes = estado;
       sinWifiDesde = millis();
@@ -486,16 +502,114 @@ void tareaEnlace(void*) {
   }
 }
 
+// Copia con terminador, recortando si no cabe.
+void copiarTexto(char* destino, size_t tam, const char* origen) {
+  strncpy(destino, origen, tam - 1);
+  destino[tam - 1] = '\0';
+}
+
+// Lee de la flash lo guardado con #wifi/#clave/#servidor; lo que no se haya
+// guardado queda con los valores de credenciales.h y ajustes.h.
+void cargarConfigRed() {
+  copiarTexto(wifiSsid, sizeof(wifiSsid), WIFI_SSID);
+  copiarTexto(wifiClave, sizeof(wifiClave), WIFI_CLAVE);
+  copiarTexto(servidorUrl, sizeof(servidorUrl), SERVIDOR_SYNC_URL);
+  preferencias.begin("red", false);  // false: crea el espacio la primera vez (en solo lectura daría error)
+  if (preferencias.isKey("ssid")) preferencias.getString("ssid", wifiSsid, sizeof(wifiSsid));
+  if (preferencias.isKey("clave")) preferencias.getString("clave", wifiClave, sizeof(wifiClave));
+  if (preferencias.isKey("url")) preferencias.getString("url", servidorUrl, sizeof(servidorUrl));
+  preferencias.end();
+}
+
+void conectarWifi() {
+  WiFi.disconnect();
+  WiFi.begin(wifiSsid, wifiClave);  // no espera: la tarea de red avisa cuando conecte
+  Serial.printf("[wifi] conectando a \"%s\"...\n", wifiSsid);
+}
+
+void mostrarConfigRed() {
+  bool guardada;
+  preferencias.begin("red", false);
+  guardada = preferencias.isKey("ssid") || preferencias.isKey("clave") || preferencias.isKey("url");
+  preferencias.end();
+  Serial.printf("[red] WiFi \"%s\" (clave de %u caracteres) | servidor %s | %s\n", wifiSsid,
+                (unsigned)strlen(wifiClave), servidorUrl,
+                guardada ? "guardada con comandos #" : "la de credenciales.h / ajustes.h");
+  if (WiFi.status() == WL_CONNECTED) Serial.printf("[red] IP del ESP32: %s\n", WiFi.localIP().toString().c_str());
+}
+
+// Línea completa que empezó con '#': cambia la red sin reprogramar.
+void procesarLineaRed(const char* linea) {
+  char valor[96];
+  switch (interpretarComandoRed(linea, valor, sizeof(valor))) {
+    case ComandoRed::SERVIDOR: {
+      char url[sizeof(servidorUrl)];
+      if (!armarUrlServidor(valor, url, sizeof(url))) {
+        Serial.printf("[red] \"%s\" no es una IP válida. Ejemplo: #servidor 192.168.43.25\n", valor);
+        return;
+      }
+      tomar();
+      copiarTexto(servidorUrl, sizeof(servidorUrl), url);
+      soltar();
+      preferencias.begin("red", false);
+      preferencias.putString("url", servidorUrl);
+      preferencias.end();
+      Serial.printf("[red] servidor guardado: %s\n", servidorUrl);
+      xTaskNotifyGive(tareaRed);  // probar ya, sin esperar el próximo latido
+      return;
+    }
+    case ComandoRed::WIFI:
+    case ComandoRed::CLAVE: {
+      bool esWifi = linea[1] == 'w';  // "#wifi" o "#clave" (ya validado arriba)
+      size_t limite = esWifi ? sizeof(wifiSsid) : sizeof(wifiClave);
+      if (strlen(valor) >= limite) {
+        Serial.printf("[red] demasiado largo (máximo %u caracteres)\n", (unsigned)(limite - 1));
+        return;
+      }
+      tomar();
+      copiarTexto(esWifi ? wifiSsid : wifiClave, limite, valor);
+      soltar();
+      preferencias.begin("red", false);
+      preferencias.putString(esWifi ? "ssid" : "clave", valor);
+      preferencias.end();
+      // El largo permite notar si se coló algo (la clave no se vuelve a mostrar).
+      Serial.printf("[red] %s guardado (%u caracteres)\n", esWifi ? "nombre del WiFi" : "clave del WiFi",
+                    (unsigned)strlen(valor));
+      conectarWifi();
+      return;
+    }
+    case ComandoRed::VER:
+      mostrarConfigRed();
+      return;
+    case ComandoRed::OLVIDAR:
+      preferencias.begin("red", false);
+      preferencias.clear();
+      preferencias.end();
+      tomar();
+      cargarConfigRed();
+      soltar();
+      Serial.println("[red] configuración guardada borrada: vuelven los valores de credenciales.h / ajustes.h");
+      mostrarConfigRed();
+      conectarWifi();
+      return;
+    default:
+      Serial.println("[red] comando no reconocido. Usen: #servidor IP | #wifi NOMBRE | #clave CLAVE | #red | #olvidar");
+      return;
+  }
+}
+
 void iniciarEnlace() {
   snprintf(boot, sizeof(boot), "%08lx", (unsigned long)esp_random());
   candado = xSemaphoreCreateMutex();
+  cargarConfigRed();
   actualizarFoto();
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // sin ahorro de energía: respuestas más rápidas
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_CLAVE);  // no espera: el loop arranca ya
-  Serial.printf("[wifi] conectando a \"%s\"... servidor %s (boot=%s)\n", WIFI_SSID, SERVIDOR_SYNC_URL, boot);
+  WiFi.begin(wifiSsid, wifiClave);  // no espera: el loop arranca ya
+  Serial.printf("[wifi] conectando a \"%s\"... servidor %s (boot=%s)\n", wifiSsid, servidorUrl, boot);
+  Serial.println("[wifi] para cambiar la red o la IP del servidor: #red (ver ayuda con ?)");
 
   // Núcleo 0 (donde ya corre la pila WiFi); el loop de Arduino va en el 1.
   xTaskCreatePinnedToCore(tareaEnlace, "enlace", 8192, nullptr, 1, &tareaRed, 0);
@@ -541,11 +655,59 @@ void imprimirAyuda() {
   Serial.println("Comandos: t tarjeta ok | n tarjeta mala | x cancelar ronda");
   Serial.println("          a/A/1 = cerca/fotocelda/pulsador A | b/B/2 = lo mismo en B");
   Serial.println("          l lluvia simulada | c calor simulado | v sensores | ? estado");
+  Serial.println("Red (escribir la línea completa y Enter):");
+  Serial.println("          #servidor IP_DE_LA_LAPTOP | #wifi NOMBRE | #clave CLAVE | #red ver | #olvidar");
 }
+
+// Una línea que empieza con '#' se junta completa (hasta Enter) y va a
+// procesarLineaRed; así sus letras no disparan los comandos de una letra.
+char lineaRed[128];
+size_t largoLineaRed = 0;
+bool leyendoLineaRed = false;
+
+// Las flechas y teclas especiales llegan como "ESC [ letra" (p. ej. flecha
+// arriba = ESC [ A). Sin este filtro, la 'A' o la 'B' finales dispararían
+// "fotocelda A/B", y dentro de una línea # quedarían pegadas a la clave.
+uint8_t escape = 0;  // 0 normal, 1 llegó ESC, 2 llegó ESC [
 
 void leerSerial() {
   while (Serial.available()) {
     char c = Serial.read();
+    if (c == 27) {
+      escape = 1;
+      continue;
+    }
+    if (escape == 1) {
+      escape = (c == '[' || c == 'O') ? 2 : 0;
+      continue;
+    }
+    if (escape == 2) {
+      // Termina con una letra o '~' (las teclas tipo Supr/RePág llevan números antes).
+      if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '~') escape = 0;
+      continue;
+    }
+    if (leyendoLineaRed) {
+      if (c == '\r' || c == '\n') {
+        lineaRed[largoLineaRed] = '\0';
+        leyendoLineaRed = false;
+        Serial.println();
+        procesarLineaRed(lineaRed);
+      } else if ((c == '\b' || c == 127) && largoLineaRed > 1) {
+        largoLineaRed--;
+        Serial.print("\b \b");
+      } else if (c >= ' ' && largoLineaRed < sizeof(lineaRed) - 1) {
+        lineaRed[largoLineaRed++] = c;
+        Serial.write(c);  // eco: el monitor no muestra lo que se escribe
+      }
+      continue;
+    }
+    if (c == '#') {
+      leyendoLineaRed = true;
+      largoLineaRed = 0;
+      lineaRed[largoLineaRed++] = c;
+      Serial.write(c);
+      continue;
+    }
     switch (c) {
       case 't': aplicar(Entrada::TARJETA_AUTORIZADA, "simulada"); break;
       case 'n': aplicar(Entrada::TARJETA_RECHAZADA, "simulada"); break;

@@ -1,6 +1,6 @@
 # Reglas de esta extensión CNN
 
-Leer `README.md`: es la documentación vigente. El usuario autorizó expresamente usar redes neuronales y el entrenamiento del proyecto `5_cnns`; las restricciones del reto 1 quedan como antecedente en `docs/CLAUDE_RETO1.md` y no prohíben este trabajo.
+Leer `README.md`: es la documentación vigente para el proyecto IoT (comandos, teclas, problemas conocidos). El README original del entrenamiento de las CNN está en `docs/CNN_ENTRENAMIENTO.md`. Usar siempre `.venv\Scripts\python.exe` (Python 3.11 con TensorFlow); `..\.venv` no sirve. El usuario autorizó expresamente usar redes neuronales y el entrenamiento del proyecto `5_cnns`; las restricciones del reto 1 quedan como antecedente en `docs/CLAUDE_RETO1.md` y no prohíben este trabajo.
 
 - Mantener Python 3.12, nombres/comentarios en español y módulos sencillos.
 - Parámetros ajustables del robot en `config.py`.

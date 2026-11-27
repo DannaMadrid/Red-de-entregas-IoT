@@ -160,12 +160,21 @@ Están en `.gitignore`. Si `git status` los muestra como "por agregar", algo est
 
 ## Red para los ensayos
 
-El WiFi de la universidad bloquea la comunicación entre dispositivos. Por eso:
+El WiFi de la universidad bloquea la comunicación entre dispositivos, así que se usa un hotspot propio.
+El sistema **no necesita internet**: solo que todos estén en la misma red.
 
-1. La laptop toma internet de los **datos del celular**.
-2. La laptop comparte su propio **hotspot de Windows** (Configuración → Red e Internet → Zona con
-   cobertura inalámbrica móvil), **en 2,4 GHz**.
-3. El ESP32 y el celular de la cámara se conectan a ese hotspot. En él, la laptop siempre es
-   **192.168.137.1**: el ESP32 envía a `http://192.168.137.1:3000`.
+**Recomendado: todo en el hotspot del celular** (laptop, ESP32 y el celular de la cámara es el mismo
+hotspot). El video de la cámara llega sin retraso.
+1. Hotspot del celular en **2,4 GHz** (el ESP32 no ve 5 GHz).
+2. Conectar la laptop a ese hotspot y arrancar el servidor (`npm start`): anotar la IP de la línea `(Wi-Fi)`.
+3. En el monitor del ESP32 (una sola vez por red): `#wifi NOMBRE`, `#clave CLAVE`, `#servidor IP_DE_LA_LAPTOP`.
+   Ver [`mini-entregas-iot/README.md`](mini-entregas-iot/README.md#6-firmware-integrado-envintegrado).
+4. El robot corre en la laptop: `--servidor http://127.0.0.1:3000`.
+
+**Alternativa: hotspot de Windows de la laptop** (laptop = siempre `192.168.137.1`, la URL por defecto
+del ESP32). Probado el 2026-11-26, pero **con la laptop conectada al celular por WiFi el video de la
+cámara se retrasa** y el robot se desvía: la misma tarjeta WiFi hace de cliente y de punto de acceso.
+El hotspot de Windows no enciende sin una conexión a internet que compartir, y esta laptop no soporta
+la red hospedada de `netsh`.
 
 La página web en la misma laptop usa simplemente `http://localhost:3000`.

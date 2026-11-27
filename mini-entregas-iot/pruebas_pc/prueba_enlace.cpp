@@ -154,6 +154,45 @@ static void ack() {
   VERIFICAR(!leerAck(nullptr, a));
 }
 
+static void urlServidor() {
+  std::printf("URL del servidor desde lo que escribe el operario\n");
+  char u[96] = "SIN_TOCAR";
+  VERIFICAR(armarUrlServidor("192.168.43.25", u, sizeof(u)) &&
+            std::strcmp(u, "http://192.168.43.25:3000/api/esp32/sync") == 0);
+  VERIFICAR(armarUrlServidor("  10.0.0.7:3001  ", u, sizeof(u)) &&
+            std::strcmp(u, "http://10.0.0.7:3001/api/esp32/sync") == 0);
+  VERIFICAR(armarUrlServidor("http://192.168.137.1:3000/api/esp32/sync", u, sizeof(u)) &&
+            std::strcmp(u, "http://192.168.137.1:3000/api/esp32/sync") == 0);
+  std::strcpy(u, "SIN_TOCAR");
+  const char* malas[] = {"", "192.168.1", "192.168.1.256", "192.168.1.5.6", "192.168.1.x", "192.168.1.5:0",
+                         "192.168.1.5:70000", "192.168.1.5:", "1922.168.1.5", "laptop.local", "https://x",
+                         "http://", "http://con espacio", "192.168.1.5 basura"};
+  for (const char* m : malas) VERIFICAR(!armarUrlServidor(m, u, sizeof(u)));
+  VERIFICAR(std::strcmp(u, "SIN_TOCAR") == 0);  // si falla, no deja una URL a medias
+  char chico[10];
+  VERIFICAR(!armarUrlServidor("192.168.43.25", chico, sizeof(chico)));
+}
+
+static void comandosRed() {
+  std::printf("Comandos de red por Serial\n");
+  char v[70];
+  VERIFICAR(interpretarComandoRed("#servidor 192.168.43.25", v, sizeof(v)) == ComandoRed::SERVIDOR &&
+            std::strcmp(v, "192.168.43.25") == 0);
+  VERIFICAR(interpretarComandoRed("#wifi Galaxy A36 de Danna  ", v, sizeof(v)) == ComandoRed::WIFI &&
+            std::strcmp(v, "Galaxy A36 de Danna") == 0);  // nombres con espacios
+  VERIFICAR(interpretarComandoRed("#clave a b[c", v, sizeof(v)) == ComandoRed::CLAVE && std::strcmp(v, "a b[c") == 0);
+  VERIFICAR(interpretarComandoRed("#red", v, sizeof(v)) == ComandoRed::VER);
+  VERIFICAR(interpretarComandoRed("#olvidar", v, sizeof(v)) == ComandoRed::OLVIDAR);
+  VERIFICAR(interpretarComandoRed("t", v, sizeof(v)) == ComandoRed::NINGUNO);
+  VERIFICAR(interpretarComandoRed("#servidor", v, sizeof(v)) == ComandoRed::INVALIDO);   // falta el valor
+  VERIFICAR(interpretarComandoRed("#servidor   ", v, sizeof(v)) == ComandoRed::INVALIDO);
+  VERIFICAR(interpretarComandoRed("#redes", v, sizeof(v)) == ComandoRed::INVALIDO);      // no es #red
+  VERIFICAR(interpretarComandoRed("#red algo", v, sizeof(v)) == ComandoRed::INVALIDO);
+  VERIFICAR(interpretarComandoRed("#nada", v, sizeof(v)) == ComandoRed::INVALIDO);
+  char chico[4];
+  VERIFICAR(interpretarComandoRed("#wifi nombre largo", chico, sizeof(chico)) == ComandoRed::INVALIDO);
+}
+
 static void guardarEjemplo(const char* ruta) {
   ColaEventos c;
   c.agregar(1000, nombreEvento(TipoEvento::SALIDA), '-', nombreEstado(Estado::EN_BODEGA),
@@ -180,6 +219,8 @@ int main(int argc, char** argv) {
   jsonLimitaEventos();
   jsonNoCabe();
   ack();
+  urlServidor();
+  comandosRed();
   if (argc > 1) guardarEjemplo(argv[1]);
   std::printf("\n%d/%d verificaciones OK\n", total - fallas, total);
   return fallas == 0 ? 0 : 1;

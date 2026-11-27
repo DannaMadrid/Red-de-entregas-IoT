@@ -34,7 +34,7 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 | `mini-entregas-iot/include/ajustes.h` | Umbrales, UID RFID, ángulos del servo | Calibrar fotoceldas (están en 2000) |
 | `mini-entregas-iot/lib/recorrido/` | Máquina de estados de la ronda, C++ puro | 63/63 pruebas (`pruebas_pc/prueba_recorrido.cpp`, g++) |
 | `mini-entregas-iot/src/integrado/` | `env:integrado`: todo el sistema + WiFi (tarea en núcleo 0 → `POST /api/esp32/sync`) | Probado con el ESP32 real (2026-11-26): WiFi + comandos por Serial; faltan los sensores reales en la maqueta |
-| `mini-entregas-iot/lib/enlace/` | Cola de eventos (32) + JSON del sync + ack, C++ puro | 44/44 pruebas (`pruebas_pc/prueba_enlace.cpp`) |
+| `mini-entregas-iot/lib/enlace/` | Cola de eventos (32) + JSON del sync + ack + comandos de red por Serial, C++ puro | 75/75 pruebas (`pruebas_pc/prueba_enlace.cpp`) |
 | `mBot/proyectoRobot/visionRobot1/` | Robot: Python 3.11 (venv en `mBot/proyectoRobot/visionRobot1/.venv`, el que tiene TensorFlow/Keras; `mBot/proyectoRobot/.venv` NO sirve para la CNN), OpenCV + CNN de señales, Bluetooth | Copia de IOT con PARE condicionado (ver abajo) |
 | `README.md` | Vista general, cómo probar sin hardware y reglas de trabajo en equipo | Vigente |
 | `backend/` | Servidor puente Node + Express 5 (en memoria), contrato en su README, simulador del ESP32 (`npm run simular`), enganche `alRecibirSync` | 17/17 pruebas (`npm test`); probado con el ESP32 real y el robot |
@@ -54,7 +54,12 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 - Sensores analógicos solo en ADC1 (32–39) porque ADC2 no funciona con WiFi.
 
 ## Arquitectura acordada
-- Red: el ESP32 y el celular se conectan al **hotspot de Windows de la laptop** (2.4 GHz, laptop = 192.168.137.1). En la U el WiFi bloquea: la laptop toma internet de los datos del celular y comparte su hotspot (probado 2026-11-26: celular y DroidCam alcanzan 192.168.137.1:3000).
+- Red (2026-11-27): **todo en el hotspot del celular** (2,4 GHz). El ESP32 se configura por Serial sin
+  reprogramar (`#wifi`, `#clave`, `#servidor IP_laptop`, guardado en flash; ver README de mini-entregas-iot);
+  el robot usa `--servidor http://127.0.0.1:3000`. El hotspot de Windows de la laptop (192.168.137.1, URL por
+  defecto del ESP32) funcionó, pero con la laptop conectada al celular por WiFi a la vez **retrasa el video
+  de DroidCam** y el robot se desvía; el anclaje USB fue inestable y la tarjeta (MT7921) no soporta red
+  hospedada. No volver a recomendar "WiFi del celular + compartir hotspot" para ensayos con cámara.
 - Servidor local en la laptop: **Node.js + Express + Socket.IO**; BD **SQLite con `node:sqlite`** (Node ≥ 22.13);
   frontend **React + Vite**. (Verificar `node --version` en la laptop antes de empezar.)
 - El **ESP32** lleva la máquina de la ronda y los actuadores, y envía al servidor latido (1 s) + eventos
