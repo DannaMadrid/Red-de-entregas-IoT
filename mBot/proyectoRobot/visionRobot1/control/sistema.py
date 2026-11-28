@@ -34,6 +34,12 @@ DETENERSE = "DETENERSE"
 # liberación, esta no puede abrir el PARE siguiente.
 ESTADOS_DE_ESPERA = {"EN_BODEGA", "APROXIMANDO_A", "EN_ESTACION_A", "APROXIMANDO_B", "EN_ESTACION_B"}
 
+# Estados a los que el ESP32 pasa cuando se presiona el pulsador de una
+# estación. La liberación de esa entrega es para salir de la estación: si el
+# robot no está en un PARE (la pista no tiene señal en la estación y lo detuvo
+# DETENERSE), se da por usada al instante (ver MaquinaEstadosSistema).
+ESTADOS_ENTREGA = {"ENTREGADO_A", "ENTREGADO_B"}
+
 
 @dataclass(frozen=True)
 class EstadoSistema:

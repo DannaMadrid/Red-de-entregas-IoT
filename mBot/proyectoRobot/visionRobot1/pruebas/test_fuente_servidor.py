@@ -10,6 +10,9 @@ import json
 import threading
 import time
 import unittest
+from unittest import mock
+
+import config
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from comunicacion.fuente_servidor import FuenteServidor, interpretar_respuesta
@@ -207,6 +210,88 @@ class PruebasMaquinaConServidor(unittest.TestCase):
         self.assertEqual(maquina.estado, PARE)  # los 3 s cuentan desde la caída
         paso(self.NADA, veces=31)
         self.assertNotEqual(maquina.estado, PARE)
+
+
+class PruebasPistaConUnSoloPare(unittest.TestCase):
+    """Pista real del 2026-11-27: el único PARE es el de la barrera.
+
+    En las estaciones el robot se detiene por la orden DETENERSE (fotocelda),
+    no por una señal. La liberación del pulsador no debe sobrar para abrir
+    la barrera al regresar.
+    """
+
+    LINEA = ResultadoLinea(error=0.0, angulo=0.0, confianza=4, valida=True)
+    PARE_CERCA = ResultadoSenales(senal="PARE", en_disparo=True)
+    NADA = ResultadoSenales(senal=None, en_disparo=False)
+
+    def setUp(self):
+        parche = mock.patch.object(config, "SISTEMA_PARE_EN_ESTACIONES", False)
+        parche.start()
+        self.addCleanup(parche.stop)
+        self.reloj = RelojFalso()
+        self.respuesta = {}
+        fuente = FuenteServidor("http://x", consultar=lambda: dict(self.respuesta), reloj=self.reloj, iniciar=False)
+        self.fuente = fuente
+        self.maquina = MaquinaEstadosSistema(fuente)
+        self.t = 0.0
+
+    def servidor(self, estado, orden, liberaciones):
+        self.respuesta.update(conectado=True, estado=estado, orden=orden, liberaciones=liberaciones)
+
+    def paso(self, senales, veces=1):
+        for _ in range(veces):
+            self.fuente.consultar_una_vez()
+            self.reloj.t += 0.1
+            self.maquina.actualizar(self.LINEA, senales, self.t)
+            self.t += 0.1
+
+    def llegar_a_la_barrera(self):
+        self.paso(self.NADA, veces=8)  # rearme del PARE
+        self.paso(self.PARE_CERCA, veces=2)
+
+    def parar_en_estacion(self, estacion, liberaciones):
+        self.servidor(f"EN_ESTACION_{estacion}", DETENERSE, liberaciones)  # fotocelda
+        self.paso(self.NADA, veces=5)
+        self.assertTrue(self.maquina.en_espera_sistema)
+        self.servidor(f"ENTREGADO_{estacion}", NORMAL, liberaciones + 1)  # pulsador
+        self.paso(self.NADA, veces=3)
+        self.assertNotEqual(self.maquina.estado, PARE, "debe salir de la estación")
+
+    def comprobar_barrera_cerrada_y_salida(self, liberaciones):
+        self.llegar_a_la_barrera()
+        self.paso(self.NADA, veces=100)  # 10 s
+        self.assertEqual(self.maquina.estado, PARE, "la barrera bajada debe detener al robot al regresar")
+        self.assertTrue(self.maquina.esperando_liberacion())
+        self.servidor("EN_BODEGA", DETENERSE, liberaciones)  # tarjeta: reingreso (no libera)
+        self.paso(self.NADA, veces=10)
+        self.assertEqual(self.maquina.estado, PARE)
+        self.servidor("SALIDA_AUTORIZADA", NORMAL, liberaciones + 1)  # tarjeta: nueva salida
+        self.paso(self.NADA, veces=2)
+        self.assertNotEqual(self.maquina.estado, PARE, "la tarjeta de salida debe abrir la barrera")
+
+    def test_ronda_solo_hasta_a_como_en_el_ensayo(self):
+        # Lo que pasó en la pista: el robot arrancó después de la señal (no la
+        # vio al salir), entregó en A y al volver pasó la barrera de largo.
+        self.servidor("EN_BODEGA", DETENERSE, 0)
+        self.paso(self.NADA, veces=3)
+        self.servidor("SALIDA_AUTORIZADA", NORMAL, 1)
+        self.paso(self.NADA, veces=20)
+        self.parar_en_estacion("A", 1)
+        self.comprobar_barrera_cerrada_y_salida(2)
+
+    def test_ronda_completa_a_y_b(self):
+        self.servidor("EN_BODEGA", DETENERSE, 0)
+        self.paso(self.NADA, veces=3)
+        self.servidor("SALIDA_AUTORIZADA", NORMAL, 1)
+        self.llegar_a_la_barrera()
+        self.paso(self.NADA, veces=2)
+        self.assertNotEqual(self.maquina.estado, PARE, "al salir, la tarjeta abre la barrera")
+        for estacion, liberaciones in (("A", 1), ("B", 2)):
+            with self.subTest(estacion=estacion):
+                self.servidor(f"APROXIMANDO_{estacion}", LENTO, liberaciones)
+                self.paso(self.NADA, veces=10)
+                self.parar_en_estacion(estacion, liberaciones)
+        self.comprobar_barrera_cerrada_y_salida(3)
 
 
 class _Manejador(BaseHTTPRequestHandler):

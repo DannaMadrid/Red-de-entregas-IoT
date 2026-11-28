@@ -20,7 +20,7 @@ entró al PARE.
 import config
 from control.contratos import ComandoRobot
 from control.estados import LINEA_PERDIDA, PARE, REANUDAR, MaquinaEstados
-from control.sistema import DETENERSE, LENTO, EstadoSistema, PermisoPare
+from control.sistema import DETENERSE, ESTADOS_ENTREGA, LENTO, EstadoSistema, PermisoPare
 
 ESPERA_SISTEMA = "ESPERA_SISTEMA"
 
@@ -57,6 +57,7 @@ class MaquinaEstadosSistema(MaquinaEstados):
 
         if self.sistema.conectado:
             self.permiso.actualizar(self.sistema.liberaciones, self.sistema.estado)
+            self._gastar_liberacion_de_entrega(anterior, tiempo_actual)
         self._lento = self.sistema.conectado and self.sistema.orden == LENTO
 
         if self.sistema.conectado and self.sistema.orden == DETENERSE:
@@ -76,6 +77,28 @@ class MaquinaEstadosSistema(MaquinaEstados):
             self.eventos.append((tiempo_actual, ESPERA_SISTEMA, self.estado, "el sistema retiró DETENERSE"))
 
         return super().actualizar(resultado_linea, resultado_senales, tiempo_actual, avance_habilitado)
+
+    def _gastar_liberacion_de_entrega(self, anterior: EstadoSistema, tiempo_actual: float) -> None:
+        """Al presionar el pulsador de una estación (el ESP32 pasa a
+        ENTREGADO_x), su liberación es para salir de esa estación.
+        Solo con config.SISTEMA_PARE_EN_ESTACIONES = False (pista con un
+        único PARE, el de la barrera).
+
+        - Si el robot está en PARE (la estación tiene señal PARE), no se
+          toca: _en_pare la gasta para salir de ese PARE.
+        - Si no (la pista solo tiene el PARE de la barrera y en la estación
+          lo detuvo DETENERSE), se da por usada ya. Sin esto quedaría
+          sobrando y abriría la barrera bajada al regresar (ensayo del
+          2026-11-27).
+        """
+        if config.SISTEMA_PARE_EN_ESTACIONES:
+            return  # la liberación es para el PARE de la estación
+        entro_a_entrega = (self.sistema.estado in ESTADOS_ENTREGA
+                           and (not anterior.conectado or anterior.estado != self.sistema.estado))
+        if entro_a_entrega and self.estado != PARE and self.permiso.disponible():
+            self.permiso.usar()
+            self.eventos.append((tiempo_actual, self.estado, self.estado,
+                                 f"liberación de {self.sistema.estado} usada al salir de la estación"))
 
     def _registrar_cambios(self, anterior: EstadoSistema, actual: EstadoSistema, tiempo_actual: float) -> None:
         if anterior.conectado != actual.conectado:
