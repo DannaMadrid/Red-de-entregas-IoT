@@ -1,0 +1,419 @@
+:root {
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  color: #1f2933;
+  background: #f4f6f8;
+  --verde: #1f9d55;
+  --amarillo: #d69e2e;
+  --rojo: #d64545;
+  --azul: #2b6cb0;
+  --gris: #8a94a0;
+}
+
+body {
+  margin: 0;
+}
+
+.pagina {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #52606d;
+  margin: 0 0 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.indicadores {
+  display: flex;
+  gap: 8px;
+}
+
+.indicador {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: white;
+  border: 1px solid #d9e2ec;
+  font-size: 0.9rem;
+}
+
+.indicador .punto {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--rojo);
+}
+
+.indicador.ok .punto {
+  background: var(--verde);
+}
+
+.aviso {
+  background: #fff4e5;
+  border: 1px solid #f6c177;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+
+.tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.tarjeta {
+  background: white;
+  border: 1px solid #d9e2ec;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.tarjeta.ancha {
+  grid-column: 1 / -1;
+}
+
+.grande {
+  font-size: 1.6rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.tenue {
+  color: #7b8794;
+  margin: 4px 0 0;
+}
+
+.digito {
+  font-size: 3.5rem;
+  font-weight: 700;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.orden {
+  border-left: 8px solid var(--gris);
+}
+
+.orden.verde {
+  border-left-color: var(--verde);
+}
+
+.orden.amarillo {
+  border-left-color: var(--amarillo);
+}
+
+.orden.rojo {
+  border-left-color: var(--rojo);
+}
+
+.alerta {
+  border-color: var(--rojo);
+  background: #fdecec;
+}
+
+.etiqueta {
+  font-size: 0.75rem;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: white;
+}
+
+.etiqueta.azul {
+  background: var(--azul);
+}
+
+.progreso {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+}
+
+.progreso li {
+  flex: 1;
+  min-width: 80px;
+  text-align: center;
+  font-size: 0.8rem;
+  padding: 6px 4px;
+  border-radius: 6px;
+  background: #e4e7eb;
+  color: #7b8794;
+}
+
+.progreso li.hecho {
+  background: #c6f6d5;
+  color: #22543d;
+}
+
+.progreso li.actual {
+  background: var(--azul);
+  color: white;
+  font-weight: 600;
+}
+
+.crudo {
+  margin-top: 24px;
+}
+
+.crudo pre {
+  background: #1f2933;
+  color: #e4e7eb;
+  padding: 12px;
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 400px;
+  font-size: 0.8rem;
+}
+
+/* ===================== Mapa de la pista (paso F2) ===================== */
+.pista {
+  margin: 12px 0 0;
+}
+
+.pista svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.pista figcaption {
+  color: #7b8794;
+  font-size: 0.8rem;
+  margin-top: 6px;
+}
+
+.pista .cartulina {
+  fill: #fbf7ef;
+  stroke: #e4dccb;
+  stroke-width: 0.4;
+}
+
+.pista .via {
+  fill: none;
+  stroke: #ece5d6;
+  stroke-width: 9;
+}
+
+.pista .linea {
+  fill: none;
+  stroke: #1f2933;
+  stroke-width: 2.5;
+}
+
+.pista .flecha {
+  fill: #fbf7ef;
+}
+
+.pista text {
+  font-family: system-ui, 'Segoe UI', sans-serif;
+  fill: #3e4c59;
+}
+
+.pista .rotulo {
+  font-size: 2.1px;
+  text-anchor: middle;
+  fill: #7b8794;
+}
+
+.pista .rotulo.izq {
+  text-anchor: start;
+  font-weight: 700;
+}
+
+/* Bodega */
+.pista .bodega .caja,
+.pista .estacion .caja {
+  fill: #ffffff;
+  stroke: #9aa5b1;
+  stroke-width: 0.4;
+}
+
+.pista .bodega.alarma .caja {
+  fill: #fdecec;
+  stroke: #e12d39;
+  stroke-width: 0.8;
+}
+
+.pista .bodega .titulo {
+  font-size: 3px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.pista .bodega .dato {
+  font-size: 2.4px;
+  text-anchor: middle;
+}
+
+.pista .display {
+  fill: #1f2933;
+}
+
+.pista .digito7 {
+  font-size: 7px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: #ff4d4d;
+  font-family: 'Consolas', 'Courier New', monospace;
+}
+
+/* Barrera: el brazo se "acorta" al subir (vista desde arriba) */
+/* El giro se hace alrededor del poste (60, 22): se lleva el poste al origen,
+   se escala y se devuelve. En SVG, 1px de CSS = 1 cm de la maqueta. */
+.pista .barrera .brazo {
+  transform: translate(60px, 22px) scaleY(1) translate(-60px, -22px);
+  transition: transform 0.7s ease;
+}
+
+.pista .barrera.arriba .brazo {
+  transform: translate(60px, 22px) scaleY(0.12) translate(-60px, -22px);
+}
+
+.pista .barrera .palo {
+  fill: #ffffff;
+  stroke: #e12d39;
+  stroke-width: 0.3;
+}
+
+.pista .barrera .franja {
+  fill: #e12d39;
+}
+
+.pista .barrera .poste {
+  fill: #3e4c59;
+}
+
+.pista .barrera text {
+  fill: #e12d39;
+}
+
+.pista .barrera.arriba text {
+  fill: #27ab83;
+}
+
+/* Estaciones */
+.pista .estacion .letra {
+  font-size: 6px;
+  font-weight: 800;
+  text-anchor: middle;
+}
+
+.pista .estacion .led {
+  stroke: #52606d;
+  stroke-width: 0.3;
+  transition: fill 0.3s;
+}
+
+.pista .ultrasonico rect {
+  fill: #9aa5b1;
+}
+
+.pista .ultrasonico.activo rect {
+  fill: #2b6cb0;
+}
+
+.pista .ultrasonico .onda {
+  fill: none;
+  stroke: #2b6cb0;
+  stroke-width: 0.4;
+  animation: latido 0.8s ease-out infinite;
+}
+
+.pista .fotocelda {
+  fill: #f0b429;
+  stroke: #8d6b00;
+  stroke-width: 0.25;
+}
+
+.pista .fotocelda.activa {
+  fill: #3e4c59;
+  stroke: #f0b429;
+  stroke-width: 0.5;
+}
+
+/* Lluvia */
+.pista .lluvia .zona {
+  fill: rgba(159, 179, 200, 0.12);
+  stroke: #9fb3c8;
+  stroke-width: 0.3;
+  stroke-dasharray: 1 1;
+}
+
+.pista .lluvia.mojada .zona {
+  fill: rgba(43, 108, 176, 0.35);
+  stroke: #2b6cb0;
+}
+
+.pista .lluvia .sensor {
+  fill: #ffffff;
+  stroke: #9aa5b1;
+  stroke-width: 0.3;
+}
+
+.pista .lluvia .gota {
+  fill: #cbd2d9;
+  transition: fill 0.3s;
+}
+
+.pista .lluvia.mojada .gota {
+  fill: #2b6cb0;
+}
+
+/* Carro */
+.pista .carro .cuerpo {
+  stroke: #1f2933;
+  stroke-width: 0.4;
+  transition: fill 0.3s;
+}
+
+.pista .carro .rueda {
+  fill: #1f2933;
+}
+
+.pista .carro .frente {
+  fill: #ffffff;
+}
+
+@keyframes latido {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pista .barrera .brazo,
+  .pista .ultrasonico .onda {
+    transition: none;
+    animation: none;
+  }
+}
