@@ -6,3 +6,5 @@ node_modules/
 # Datos locales
 *.db
 .env
+# Token del bot de Telegram (secreto)
+notificaciones/telegram.json

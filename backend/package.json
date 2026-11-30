@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test \"pruebas/*.test.js\"",
-    "simular": "node herramientas/simular_esp32.js"
+    "simular": "node herramientas/simular_esp32.js",
+    "telegram:ids": "node ../notificaciones/ids.js"
   },
   "dependencies": {
     "express": "^5.1.0"

@@ -11,6 +11,7 @@ import express from "express";
 
 import { guardarSync } from "../../database/guardar.js";
 import { registrarRutas } from "../../database/rutas.js";
+import { crearNotificador } from "../../notificaciones/telegram.js";
 import { esp32Conectado } from "./logica.js";
 import { crearApp } from "./servidor.js";
 
@@ -19,9 +20,26 @@ const PUERTO = Number(process.env.PUERTO ?? 3000);
 // ---------------------------------------------------------------------
 //  Base de datos (database/): guarda cada sync del ESP32 y agrega las
 //  rutas de historial y métricas (/api/rondas, /api/metricas, ...).
-//  Ver database/README.md. Un fallo de la BD no afecta al ESP32.
+//  Avisos por Telegram (notificaciones/): conductor, bodega y estación.
+//  Un fallo de cualquiera de los dos no afecta al ESP32 ni al otro.
 // ---------------------------------------------------------------------
-const { app, memoria } = crearApp({ alRecibirSync: guardarSync });
+const notificarTelegram = crearNotificador();
+console.log(
+  notificarTelegram
+    ? "[telegram] avisos activados (notificaciones/telegram.json)"
+    : "[telegram] desactivado: falta notificaciones/telegram.json (ver notificaciones/README.md)",
+);
+
+function alRecibirSync(sync) {
+  try {
+    guardarSync(sync);
+  } finally {
+    // Aunque la BD falle, los avisos salen (y no se espera a Telegram).
+    notificarTelegram?.(sync);
+  }
+}
+
+const { app, memoria } = crearApp({ alRecibirSync });
 registrarRutas(app);
 
 // ---------------------------------------------------------------------

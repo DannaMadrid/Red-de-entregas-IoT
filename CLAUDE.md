@@ -41,7 +41,8 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 | `backend/` | Servidor puente Node + Express 5, contrato en su README, simulador del ESP32 (`npm run simular`). `src/index.js` engancha la BD (`alRecibirSync`), registra sus rutas y sirve `frontend/dist` | 17/17 pruebas (`npm test`); probado con el ESP32 real y el robot |
 | `database/` | SQLite (`node:sqlite`, Node ≥ 22.13): tablas `eventos` y `temperaturas`; rondas y métricas se arman al consultar (`rondas.js`); rutas `/api/rondas`, `/api/rondas/:id`, `/api/metricas`, `/api/temperaturas`, `/api/alertas` | 19/19 (`node --test database/pruebas/` desde la raíz); probado con el simulador (2026-11-30) |
 | `frontend/` | React + Vite: pestañas En vivo / Historial / Métricas / Sistema (hash `#/...`), adaptada al celular + manifest. `npm run build` → la sirve el backend en `:3000` | Hecha 2026-11-30 (Michel); falta revisión visual en celular y con el ESP32 real |
-| `docs/superpowers/` | Diseño y plan de la web + BD (2026-11-30) | — |
+| `notificaciones/` | Avisos por Telegram (un bot, 3 chats: conductor, bodega, estación A) desde `alRecibirSync`; token y chats en `telegram.json` (fuera de git); `npm run telegram:ids` en backend | 19/19 (`node --test notificaciones/pruebas/`); falta probar el envío real: la WiFi "Estudiantes" bloquea `api.telegram.org`, probar en el hotspot |
+| `docs/superpowers/` | Diseño y plan de la web + BD y de Telegram (2026-11-30) | — |
 | `simulador/` | **No existe**: el simulador está en `backend/herramientas/` | — |
 
 ## Hardware y decisiones fijadas
