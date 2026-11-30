@@ -63,9 +63,9 @@ Si "llueve" durante la ronda, toda orden NORMAL pasa a LENTO hasta volver a la b
 
 | Carpeta | Qué hay | Quién | Estado |
 |---|---|---|---|
-| [`backend/`](backend/README.md) | Servidor puente: Node + Express, datos **en memoria**. Contrato de la API y simulador del ESP32 | Danna | Funciona y probado con el ESP32 real |
-| [`frontend/`](frontend/README.md) | Página web (React + Vite) | compañera de web | Por hacer |
-| [`database/`](database/README.md) | Base de datos (SQLite con `node:sqlite`) | compañera de web | Por hacer |
+| [`backend/`](backend/README.md) | Servidor puente: Node + Express. Contrato de la API y simulador del ESP32. También guarda en la BD y sirve la página | Danna | Funciona y probado con el ESP32 real |
+| [`frontend/`](frontend/README.md) | Página web y aplicación para el celular (React + Vite): En vivo, Historial, Métricas, Sistema | Michel | Hecha (2026-11-30); falta revisarla en el celular con el ESP32 real |
+| [`database/`](database/README.md) | Base de datos SQLite (`node:sqlite`): eventos y temperatura; rondas y métricas calculadas | Michel | Hecha y probada con el simulador (2026-11-30) |
 | [`mini-entregas-iot/`](mini-entregas-iot/README.md) | Firmware del ESP32 (PlatformIO). `src/integrado/` es el programa completo con WiFi | Danna | Funciona; falta calibrar en la maqueta |
 | `mBot/proyectoRobot/visionRobot1/` | Robot: Python, OpenCV, red neuronal de señales, Bluetooth al mBot | Danna | Funciona; falta ensayo del PARE con el trípode |
 | [`CLAUDE.md`](CLAUDE.md) | Contexto técnico completo del proyecto (para Claude Code y para quien quiera el detalle) | — | Vigente |
@@ -88,10 +88,15 @@ npm run simular    # espacio = siguiente paso de la ronda, l = lluvia, p = corta
 ```
 
 Abre en el navegador **http://localhost:3000/api/estado**. Cada vez que presiones espacio en el
-simulador y recargues la página, cambian el estado, la orden y la lista de eventos. Esos son los datos
-que la página web tiene que mostrar.
+simulador y recargues la página, cambian el estado, la orden y la lista de eventos.
 
-Pruebas automáticas del servidor: `npm test` (deben pasar 17).
+**La página web** (después de `npm run build` en `frontend/`, una vez): **http://localhost:3000**. En el
+**celular**, conectado al mismo hotspot: `http://IP_DE_LA_LAPTOP:3000` (la IP de la línea `(Wi-Fi)` del
+servidor). Todo queda guardado en `database/entregas.db`: pestañas Historial y Métricas.
+
+Pruebas automáticas: `npm test` en `backend/` (17) y `node --test database/pruebas/` desde la raíz (19).
+La maqueta usa **una sola estación (A)**: el simulador todavía recorre la estación B, pero la página y la base
+de datos ignoran esos pasos (la ronda cuenta como completa al entregar en A).
 
 ---
 

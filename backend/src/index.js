@@ -3,24 +3,39 @@
 //  Puerto: variable PUERTO, por defecto 3000. Escucha en todas las
 //  interfaces para que el ESP32 y el celular lo alcancen por el hotspot.
 // =====================================================================
+import { existsSync } from "node:fs";
 import os from "node:os";
+import { fileURLToPath } from "node:url";
 
+import express from "express";
+
+import { guardarSync } from "../../database/guardar.js";
+import { registrarRutas } from "../../database/rutas.js";
 import { esp32Conectado } from "./logica.js";
 import { crearApp } from "./servidor.js";
 
 const PUERTO = Number(process.env.PUERTO ?? 3000);
 
 // ---------------------------------------------------------------------
-//  AQUÍ se conectan la base de datos y Socket.IO (página web).
-//  Ejemplo (ver database/README.md):
-//
-//    import { guardarSync } from "../../database/guardar.js";
-//    const { app, memoria } = crearApp({ alRecibirSync: guardarSync });
-//
-//  Rutas nuevas para la página (historial, métricas) también van aquí,
-//  antes de app.listen:   app.get("/api/rondas", (req, res) => { ... });
+//  Base de datos (database/): guarda cada sync del ESP32 y agrega las
+//  rutas de historial y métricas (/api/rondas, /api/metricas, ...).
+//  Ver database/README.md. Un fallo de la BD no afecta al ESP32.
 // ---------------------------------------------------------------------
-const { app, memoria } = crearApp();
+const { app, memoria } = crearApp({ alRecibirSync: guardarSync });
+registrarRutas(app);
+
+// ---------------------------------------------------------------------
+//  Página web (frontend/ compilado con npm run build): la misma dirección
+//  sirve para el computador y para el celular por el hotspot.
+// ---------------------------------------------------------------------
+const DIST = fileURLToPath(new URL("../../frontend/dist", import.meta.url));
+if (existsSync(DIST)) {
+  app.use(express.static(DIST));
+  // Rutas de la página que no son archivos (p. ej. al recargar): devolver la página.
+  app.get(/^(?!\/api\/).*/, (req, res) => res.sendFile("index.html", { root: DIST }));
+} else {
+  console.log("[web] frontend/dist no existe: ejecuten npm run build en frontend/ para servir la página");
+}
 
 app.listen(PUERTO, "0.0.0.0", () => {
   console.log(`[servidor] escuchando en el puerto ${PUERTO}`);
@@ -31,6 +46,7 @@ app.listen(PUERTO, "0.0.0.0", () => {
   }
   console.log("  Hotspot de Windows: el ESP32 debe usar http://192.168.137.1:" + PUERTO);
   console.log("  Estado completo:    GET /api/estado");
+  console.log("  Página web:         la misma dirección en el navegador (computador o celular)");
 });
 
 // Avisar en consola cuando el ESP32 aparece o deja de enviar latidos.

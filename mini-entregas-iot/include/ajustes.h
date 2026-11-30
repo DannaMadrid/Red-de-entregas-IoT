@@ -21,7 +21,23 @@ constexpr uint8_t LECTURAS_CERCA = 3;           // lecturas seguidas para confir
 constexpr unsigned long TIMEOUT_ECO_US = 5000;  // ~85 cm: el programa nunca se bloquea más de 5 ms
 constexpr unsigned long PERIODO_ULTRASONICO_MS = 60;
 
+// Llegada a la estación con el ultrasónico (reemplaza a la fotocelda). El sensor está
+// montado DE LADO: no sabe a qué distancia viene el carro, pero sí CUÁNTO TIEMPO está
+// frente a él. true = en APROXIMANDO_x, si el carro sigue cerca (< DIST_CERCA_CM) durante
+// TIEMPO_EN_ESTACION_MS, se marca la llegada (EN_ESTACION_x -> el robot recibe DETENERSE).
+// TIEMPO_EN_ESTACION_MS debe ser MAYOR que lo que tarda el carro en pasar frente al sensor
+// sin detenerse (medirlo en la maqueta). Se cuenta después de las LECTURAS_CERCA de la
+// aproximación, así que el carro debe estar ~0,7 s frente al sensor en total.
+// Con un PARE impreso en la estación (robot: SISTEMA_PARE_EN_ESTACIONES = True) se puede subir a ~2000.
+constexpr bool LLEGADA_POR_ULTRASONICO = true;
+constexpr unsigned long TIEMPO_EN_ESTACION_MS = 500;
+constexpr uint8_t LECTURAS_FALLIDAS_TOLERADAS = 2;  // sin eco / ruido: más de esto seguidas = el carro se fue
+
 // ---------------- Fotoceldas (etapa 4) ----------------
+// false = el firmware no las lee (montaje sin fotoceldas): la llegada a la estación se
+// simula con los comandos A / B del monitor. Con los pines 36/39 sueltos, dejarlas en true
+// hace que la ronda salte sola a EN_ESTACION_x (ensayo 2026-11-30).
+constexpr bool USAR_FOTOCELDAS = false;
 // ⚠ Pongan aquí los umbrales que midieron en la pista (punto medio luz/carro).
 constexpr int UMBRAL_FOTO_A = 2000;
 constexpr int UMBRAL_FOTO_B = 2000;
@@ -38,7 +54,10 @@ constexpr int UMBRAL_LLUVIA_OFF = 800;
 constexpr bool MOJADO_BAJA_EL_VALOR = false;  // sensor de 3 pines: el agua SUBE el valor
 constexpr unsigned long LLUVIA_ESTABLE_MS = 500;
 
-// ---------------- DHT11 + buzzer (etapa 10) ----------------
+// ---------------- DHT22 + buzzer (etapa 10) ----------------
+// Tipo de sensor para la librería de Adafruit: DHT22 (el que tenemos) o DHT11.
+// Con el tipo equivocado las lecturas salen absurdas (p. ej. 1,9 °C en un cuarto normal).
+#define TIPO_DHT DHT22
 constexpr float UMBRAL_TEMP_C = 30.0;
 constexpr float HISTERESIS_TEMP_C = 1.0;
 constexpr bool BUZZER_PASIVO = false;

@@ -37,6 +37,12 @@ void setup() {
     mostrar(e);
   }
   Serial.println("\n=== Etapa 3: pulsadores + LEDs ===");
+  // Diagnóstico: qué pines quedaron compilados y qué lee cada pulsador al arrancar.
+  for (auto& e : estaciones) {
+    Serial.printf("Estacion %s: pulsador GPIO %d (lee %s), rojo GPIO %d, verde GPIO %d\n", e.nombre,
+                  e.pinBoton, digitalRead(e.pinBoton) == LOW ? "LOW = presionado" : "HIGH = suelto",
+                  e.pinRojo, e.pinVerde);
+  }
   Serial.println("Ambas estaciones en PENDIENTE (rojo). Presionen los pulsadores.");
 }
 
@@ -44,6 +50,9 @@ void loop() {
   for (auto& e : estaciones) {
     int lectura = digitalRead(e.pinBoton);
     if (lectura != e.ultimaLectura) {
+      // Diagnóstico: lectura cruda (antes del antirrebote). Si al presionar no sale esta línea,
+      // el pin no está cambiando: el problema es de cableado, no de la lógica.
+      Serial.printf("  (crudo) %s GPIO %d -> %s\n", e.nombre, e.pinBoton, lectura == LOW ? "LOW" : "HIGH");
       e.tCambio = millis();
       e.ultimaLectura = lectura;
     }

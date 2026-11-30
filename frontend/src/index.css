@@ -147,6 +147,159 @@ h2 {
   background: var(--azul);
 }
 
+.etiqueta.verde {
+  background: var(--verde);
+}
+
+.etiqueta.amarillo {
+  background: var(--amarillo);
+}
+
+.etiqueta.rojo {
+  background: var(--rojo);
+}
+
+.etiqueta.gris {
+  background: var(--gris);
+}
+
+/* ===================== Historial ===================== */
+.historial {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.lista-rondas,
+.lista-alertas,
+.linea-tiempo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lista-rondas li + li {
+  border-top: 1px solid #e4e7eb;
+}
+
+.lista-rondas button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  background: none;
+  border: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.lista-rondas button:hover {
+  background: #f0f4f8;
+}
+
+.lista-rondas .numero {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #52606d;
+  min-width: 2.5em;
+}
+
+.lista-rondas .cuerpo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.lista-rondas .cuerpo .tenue {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.lista-rondas .etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.volver {
+  margin: 20px 0 12px;
+  background: white;
+  border: 1px solid #d9e2ec;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.datos-ronda {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.datos-ronda dt {
+  font-size: 0.8rem;
+  color: #7b8794;
+}
+
+.datos-ronda dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+h3 {
+  font-size: 0.95rem;
+  margin: 8px 0;
+}
+
+.linea-tiempo li,
+.lista-alertas li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 0 8px 14px;
+  border-left: 3px solid #d9e2ec;
+}
+
+.linea-tiempo .hora,
+.lista-alertas .hora {
+  font-variant-numeric: tabular-nums;
+  color: #52606d;
+  min-width: 6.5em;
+}
+
+.linea-tiempo .que {
+  font-weight: 600;
+}
+
+.linea-tiempo .detalle {
+  margin: 0;
+  width: 100%;
+  font-size: 0.85rem;
+}
+
+.ev-entrega,
+.ev-reingreso {
+  border-left-color: var(--verde) !important;
+}
+
+.ev-acceso_denegado,
+.ev-temp_alta,
+.ev-recorrido_cancelado {
+  border-left-color: var(--rojo) !important;
+}
+
+.ev-lluvia_detectada,
+.ev-lluvia_ceso {
+  border-left-color: var(--azul) !important;
+}
+
 .progreso {
   display: flex;
   flex-wrap: wrap;
@@ -176,6 +329,44 @@ h2 {
   background: var(--azul);
   color: white;
   font-weight: 600;
+}
+
+/* ===================== Pestañas ===================== */
+.pestanas {
+  display: flex;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 4px;
+  background: white;
+  border: 1px solid #d9e2ec;
+  border-radius: 12px;
+}
+
+.pestanas a {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  color: #52606d;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.pestanas a:hover {
+  background: #f0f4f8;
+}
+
+.pestanas a.activa {
+  background: var(--azul);
+  color: white;
+}
+
+.pestanas .icono {
+  font-size: 0.9rem;
 }
 
 .crudo {
@@ -272,18 +463,6 @@ h2 {
   text-anchor: middle;
 }
 
-.pista .display {
-  fill: #1f2933;
-}
-
-.pista .digito7 {
-  font-size: 7px;
-  font-weight: 700;
-  text-anchor: middle;
-  fill: #ff4d4d;
-  font-family: 'Consolas', 'Courier New', monospace;
-}
-
 /* Barrera: el brazo se "acorta" al subir (vista desde arriba) */
 /* El giro se hace alrededor del poste (60, 22): se lleva el poste al origen,
    se escala y se devuelve. En SVG, 1px de CSS = 1 cm de la maqueta. */
@@ -346,18 +525,6 @@ h2 {
   animation: latido 0.8s ease-out infinite;
 }
 
-.pista .fotocelda {
-  fill: #f0b429;
-  stroke: #8d6b00;
-  stroke-width: 0.25;
-}
-
-.pista .fotocelda.activa {
-  fill: #3e4c59;
-  stroke: #f0b429;
-  stroke-width: 0.5;
-}
-
 /* Lluvia */
 .pista .lluvia .zona {
   fill: rgba(159, 179, 200, 0.12);
@@ -407,6 +574,341 @@ h2 {
   }
   to {
     opacity: 0.1;
+  }
+}
+
+/* ===================== Métricas ===================== */
+.metricas {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
+}
+
+.dato {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dato-titulo {
+  font-size: 0.85rem;
+  color: #52606d;
+}
+
+.dato-valor {
+  font-size: 1.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dato-nota {
+  font-size: 0.8rem;
+  color: #7b8794;
+}
+
+.grafica {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: pan-y;
+}
+
+.grafica .rejilla {
+  stroke: #e4e7eb;
+  stroke-width: 1;
+}
+
+.grafica .eje {
+  font-size: 11px;
+  fill: #7b8794;
+  font-variant-numeric: tabular-nums;
+}
+
+.grafica .umbral {
+  stroke: var(--rojo);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.grafica .umbral-texto {
+  fill: var(--rojo);
+}
+
+.grafica .serie {
+  fill: none;
+  stroke: var(--azul);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.grafica .punto-serie {
+  fill: var(--azul);
+  stroke: white;
+  stroke-width: 2;
+}
+
+.grafica .punto-alarma {
+  fill: var(--rojo);
+  stroke: white;
+  stroke-width: 2;
+}
+
+.grafica .cruz {
+  stroke: #9aa5b1;
+  stroke-width: 1;
+}
+
+.grafica .globo rect {
+  fill: white;
+  stroke: #cbd2d9;
+}
+
+.grafica .globo text {
+  font-size: 12px;
+  fill: #52606d;
+}
+
+.grafica .globo .valor {
+  font-size: 14px;
+  font-weight: 700;
+  fill: #1f2933;
+}
+
+.grafica .globo .alarma {
+  fill: var(--rojo);
+}
+
+.tabla-datos {
+  margin-top: 8px;
+  font-size: 0.85rem;
+}
+
+.tabla-datos table {
+  border-collapse: collapse;
+  margin-top: 8px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.tabla-datos th,
+.tabla-datos td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid #e4e7eb;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===================== Sistema ===================== */
+.sistema {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+  line-height: 1.5;
+}
+
+.sistema p {
+  margin: 0 0 8px;
+}
+
+.arquitectura {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.arquitectura .bloque {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #d9e2ec;
+  border-radius: 10px;
+  background: #f8fafc;
+  font-size: 0.9rem;
+}
+
+.arquitectura .bloque.central {
+  border-color: var(--azul);
+}
+
+.arquitectura .bd {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #e6f0fa;
+  font-size: 0.8rem;
+}
+
+.arquitectura .flecha {
+  align-self: center;
+  font-size: 0.75rem;
+  color: #52606d;
+  text-align: center;
+  max-width: 150px;
+}
+
+.arquitectura .flecha::after {
+  content: '→';
+  display: block;
+  font-size: 1.4rem;
+  color: var(--azul);
+}
+
+.maquina {
+  margin: 8px 0 12px;
+  padding-left: 22px;
+}
+
+.maquina li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #e4e7eb;
+}
+
+.maquina .estado {
+  font-weight: 700;
+  min-width: 11em;
+}
+
+.maquina .tenue {
+  margin: 0;
+  width: 100%;
+  font-size: 0.85rem;
+}
+
+.ordenes {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.tabla-ancha {
+  overflow-x: auto;
+}
+
+.componentes {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.componentes th,
+.componentes td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid #e4e7eb;
+  vertical-align: top;
+}
+
+.componentes th {
+  color: #52606d;
+  font-weight: 600;
+}
+
+/* ===================== Celular (como aplicación) ===================== */
+@media (max-width: 640px) {
+  .pagina {
+    padding: 14px 12px 84px; /* espacio para la barra de pestañas fija abajo */
+  }
+
+  h1 {
+    font-size: 1.15rem;
+  }
+
+  .indicador {
+    font-size: 0.78rem;
+    padding: 3px 8px;
+  }
+
+  /* Pestañas fijas abajo, como en una app */
+  .pestanas {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    margin: 0;
+    border-radius: 0;
+    border-width: 1px 0 0;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    box-shadow: 0 -2px 10px rgba(31, 41, 51, 0.08);
+  }
+
+  .pestanas a {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.72rem;
+    padding: 6px 2px;
+  }
+
+  .pestanas .icono {
+    font-size: 1.15rem;
+  }
+
+  .tarjetas {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  .grande {
+    font-size: 1.3rem;
+  }
+
+  .progreso li {
+    min-width: 64px;
+    font-size: 0.7rem;
+  }
+
+  .historial,
+  .metricas,
+  .sistema {
+    margin-top: 14px;
+    gap: 12px;
+  }
+
+  .datos {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .dato-valor {
+    font-size: 1.4rem;
+  }
+
+  .arquitectura {
+    flex-direction: column;
+  }
+
+  .arquitectura .flecha {
+    max-width: none;
+  }
+
+  .arquitectura .flecha::after {
+    content: '↓';
+  }
+
+  .lista-rondas button {
+    flex-wrap: wrap;
+  }
+
+  .lista-rondas .etiquetas {
+    width: 100%;
+    justify-content: flex-start;
+    padding-left: calc(2.5em + 12px);
   }
 }
 

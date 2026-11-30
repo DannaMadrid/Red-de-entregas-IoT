@@ -23,7 +23,8 @@ constexpr uint8_t PIN_SERVO = 13;
 constexpr uint8_t PIN_US_A_TRIG   = 25; //CAFE
 constexpr uint8_t PIN_US_A_ECHO   = 34;  // ¡con divisor 1k/2k! (entrada solamente) CAFE
 constexpr uint8_t PIN_LDR_A       = 36;  // VP (ADC1, entrada solamente) BLANCO
-constexpr uint8_t PIN_BTN_A       = 16;  // a GND, INPUT_PULLUP
+constexpr uint8_t PIN_BTN_A       = 17;  // TX2 en la placa. A GND, INPUT_PULLUP.
+                                         // (Antes era el 16, pero el GPIO 16 de nuestra placa no lee: 2026-11-29)
 constexpr uint8_t PIN_LED_A_ROJO  = 12;  // GPIO12: SOLO un LED hacia GND (debe estar en bajo al arrancar) //VERDE
 constexpr uint8_t PIN_LED_A_VERDE = 4; //VERDE
 
@@ -31,7 +32,9 @@ constexpr uint8_t PIN_LED_A_VERDE = 4; //VERDE
 constexpr uint8_t PIN_US_B_TRIG   = 26;
 constexpr uint8_t PIN_US_B_ECHO   = 35;  // ¡con divisor 1k/2k! (entrada solamente) CAFE
 constexpr uint8_t PIN_LDR_B       = 39;  // VN (ADC1, entrada solamente)    blanco
-constexpr uint8_t PIN_BTN_B       = 17;  // a GND, INPUT_PULLUP BLANCO
+constexpr uint8_t PIN_BTN_B       = 16;  // RX2 en la placa. A GND, INPUT_PULLUP BLANCO.
+                                         // ¡OJO! El GPIO 16 de nuestra placa parece dañado: si se usa la
+                                         // estación B con esta placa, hay que moverlo a otro pin libre.
 constexpr uint8_t PIN_LED_B_ROJO  = 33;
 constexpr uint8_t PIN_LED_B_VERDE = 14;  //VERDE
 

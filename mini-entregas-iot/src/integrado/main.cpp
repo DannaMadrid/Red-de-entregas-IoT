@@ -38,6 +38,7 @@
 #include "ajustes.h"
 #include "Recorrido.h"
 #include "Enlace.h"
+#include "Llegada.h"
 
 #if __has_include("credenciales.h")
 #include "credenciales.h"
@@ -48,7 +49,7 @@
 Recorrido recorrido;
 MFRC522 rfid(PIN_RFID_SS, PIN_RFID_RST);
 Servo servo;
-DHT dht(PIN_DHT, DHT11);
+DHT dht(PIN_DHT, TIPO_DHT);  // DHT22 (ver ajustes.h)
 
 unsigned long secuencia = 0;  // número del último evento desde que arrancó el ESP32 (= seq del enlace)
 bool lluviaForzada = false;   // comando 'l'
@@ -180,6 +181,8 @@ void buzzer(bool on) {
 uint8_t lecturasCerca = 0;  // ultrasónico: lecturas seguidas "cerca"
 bool fotoContando = false;  // fotocelda: ya está tapada y se mide cuánto tiempo
 unsigned long fotoDesde = 0;
+// Ultrasónico de lado: llegada = carro cerca durante TIEMPO_EN_ESTACION_MS (lib/llegada)
+DetectorPermanencia permanencia(TIEMPO_EN_ESTACION_MS, LECTURAS_FALLIDAS_TOLERADAS);
 
 void aplicar(Entrada e, const char* origen) {
   Resultado r = recorrido.procesar(e);
@@ -187,6 +190,7 @@ void aplicar(Entrada e, const char* origen) {
   if (r.cambioEstado()) {
     lecturasCerca = 0;  // empezar limpio en la siguiente estación
     fotoContando = false;
+    permanencia.reiniciar();
   }
   aplicarSalidas();
 }
@@ -214,17 +218,57 @@ float medirCm(uint8_t trig, uint8_t echo) {
   return cm;
 }
 
+// En APROXIMANDO_x: ¿el carro lleva TIEMPO_EN_ESTACION_MS frente al sensor? -> llegada.
+// La llegada entra a la ronda como FOTOCELDA_x (la entrada de "carro en posición"), con
+// origen "ultrasonico": lib/recorrido y el contrato con el servidor no cambian.
+void revisarLlegada(char est, bool cerca) {
+  Permanencia p = permanencia.actualizar(cerca, millis());
+  switch (p) {
+    case Permanencia::EMPIEZA:
+      Serial.printf("  [ultrasonico %c] %.1f cm -> carro frente al sensor: esperando %lu ms\n", est,
+                    ultimaDistancia, TIEMPO_EN_ESTACION_MS);
+      break;
+    case Permanencia::FALLA_TOLERADA:
+      Serial.printf("  [ultrasonico %c] %.1f cm -> lectura fallida %u/%u (tolerada, sigue esperando)\n", est,
+                    ultimaDistancia, permanencia.fallidasSeguidas(), permanencia.fallidasToleradas());
+      break;
+    case Permanencia::SE_FUE:
+      Serial.printf("  [ultrasonico %c] %.1f cm -> el carro ya no esta: la espera vuelve a 0\n", est, ultimaDistancia);
+      break;
+    case Permanencia::LLEGO:
+      Serial.printf("  [ultrasonico %c] %.1f cm -> %lu ms frente al sensor: LLEGADA\n", est, ultimaDistancia,
+                    (unsigned long)permanencia.msAcumulados(millis()));
+      aplicar(est == 'A' ? Entrada::FOTOCELDA_A : Entrada::FOTOCELDA_B, "ultrasonico");
+      break;
+    default:  // NADA o SIGUE: no imprimir cada lectura (una cada 60 ms)
+      break;
+  }
+}
+
 void leerCercania() {
   Estado s = recorrido.estado();
-  if (s != Estado::SALIDA_AUTORIZADA && s != Estado::ENTREGADO_A) return;  // solo esperando aproximación
+  bool esperaAproximacion = (s == Estado::SALIDA_AUTORIZADA || s == Estado::ENTREGADO_A);
+  bool esperaLlegada = LLEGADA_POR_ULTRASONICO && (s == Estado::APROXIMANDO_A || s == Estado::APROXIMANDO_B);
+  if (!esperaAproximacion && !esperaLlegada) return;
   if (millis() - tUltrasonico < PERIODO_ULTRASONICO_MS) return;
   tUltrasonico = millis();
 
-  bool esA = (s == Estado::SALIDA_AUTORIZADA);
+  bool esA = (s == Estado::SALIDA_AUTORIZADA || s == Estado::APROXIMANDO_A);
   ultimaDistancia = esA ? medirCm(PIN_US_A_TRIG, PIN_US_A_ECHO) : medirCm(PIN_US_B_TRIG, PIN_US_B_ECHO);
+  char est = esA ? 'A' : 'B';
+  if (esperaLlegada) {
+    revisarLlegada(est, ultimaDistancia > 0 && ultimaDistancia < DIST_CERCA_CM);
+    return;
+  }
   if (ultimaDistancia > 0 && ultimaDistancia < DIST_CERCA_CM) {
-    if (++lecturasCerca >= LECTURAS_CERCA) aplicar(esA ? Entrada::CERCA_A : Entrada::CERCA_B, "ultrasonico");
+    ++lecturasCerca;
+    // Diagnóstico: se imprime solo lo que cuenta (cerca) o lo que reinicia el conteo.
+    Serial.printf("  [ultrasonico %c] %.1f cm -> cerca %u/%u\n", est, ultimaDistancia, lecturasCerca, LECTURAS_CERCA);
+    if (lecturasCerca >= LECTURAS_CERCA) aplicar(esA ? Entrada::CERCA_A : Entrada::CERCA_B, "ultrasonico");
   } else {
+    if (lecturasCerca > 0)
+      Serial.printf("  [ultrasonico %c] %.1f cm -> lectura lejana o sin eco: el conteo vuelve a 0\n", est,
+                    ultimaDistancia);
     lecturasCerca = 0;
   }
 }
@@ -237,6 +281,7 @@ bool fotoTapada(int valor, int umbral) {
 }
 
 void leerFotocelda() {
+  if (!USAR_FOTOCELDAS) return;  // montaje sin fotoceldas: la llegada se simula con A / B (ver ajustes.h)
   char est = recorrido.estacionEsperada();
   if (est == '-') return;
   if (millis() - tFoto < 50) return;
@@ -640,13 +685,23 @@ void imprimirSensores() {
   float dB = medirCm(PIN_US_B_TRIG, PIN_US_B_ECHO);
   Serial.println("---- Lecturas crudas ----");
   Serial.printf("Ultrasonico A: %.1f cm | B: %.1f cm   (-1 = sin eco a menos de ~85 cm)\n", dA, dB);
-  Serial.printf("Fotocelda A: %d (umbral %d) | B: %d (umbral %d)\n", leerPromedio(PIN_LDR_A), UMBRAL_FOTO_A,
-                leerPromedio(PIN_LDR_B), UMBRAL_FOTO_B);
+  Estado s = recorrido.estado();
+  const char* uso = "los ultrasonicos NO cuentan en este estado (solo se miden)";
+  if (s == Estado::SALIDA_AUTORIZADA) uso = "el ultrasonico A cuenta para la APROXIMACION (cerca 3 veces seguidas)";
+  else if (s == Estado::ENTREGADO_A) uso = "el ultrasonico B cuenta para la APROXIMACION (cerca 3 veces seguidas)";
+  else if (LLEGADA_POR_ULTRASONICO && s == Estado::APROXIMANDO_A)
+    uso = "el ultrasonico A cuenta para la LLEGADA (cerca durante TIEMPO_EN_ESTACION_MS)";
+  else if (LLEGADA_POR_ULTRASONICO && s == Estado::APROXIMANDO_B)
+    uso = "el ultrasonico B cuenta para la LLEGADA (cerca durante TIEMPO_EN_ESTACION_MS)";
+  Serial.printf("   estado %s: %s\n", nombreEstado(s), uso);
+  Serial.printf("Fotocelda A: %d (umbral %d) | B: %d (umbral %d)%s\n", leerPromedio(PIN_LDR_A), UMBRAL_FOTO_A,
+                leerPromedio(PIN_LDR_B), UMBRAL_FOTO_B,
+                USAR_FOTOCELDAS ? "" : "  [DESACTIVADAS en ajustes.h: no cuentan; llegada con A / B]");
   Serial.printf("Lluvia: %d (on > %d, off < %d)%s\n", leerPromedio(PIN_LLUVIA), UMBRAL_LLUVIA_ON, UMBRAL_LLUVIA_OFF,
                 lluviaForzada ? "  [lluvia simulada ACTIVA]" : "");
   Serial.printf("Pulsador A: %s | B: %s\n", digitalRead(PIN_BTN_A) == LOW ? "presionado" : "suelto",
                 digitalRead(PIN_BTN_B) == LOW ? "presionado" : "suelto");
-  Serial.printf("DHT11: %.1f C, %.0f %% humedad\n", temperatura, humedadAire);
+  Serial.printf("DHT22: %.1f C, %.0f %% humedad\n", temperatura, humedadAire);
   Serial.printf("Servo: %d grados (objetivo %d)\n", anguloActual, anguloObjetivo);
   Serial.println("-------------------------");
 }

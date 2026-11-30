@@ -33,20 +33,15 @@ export function MapaPista({ esp32, conectado, orden, avanzado }) {
         <path d={TRAZO} className="linea" />
         <Flechas />
 
-        {/* Bodega con su display y su termómetro */}
+        {/* Bodega con su termómetro (cadena de frío) */}
         <Bodega esp32={esp32} />
         <Barrera arriba={barreraArriba(estado)} />
 
-        {/* Estaciones (los sensores se iluminan cuando detectan el carro) */}
+        {/* Estación A: el ultrasónico (de lado, frente a la parada) se ilumina mientras ve el carro */}
         <Estacion
-          letra="A" x={56} led={led(estado, 'A')}
-          ultrasonicoX={70} fotoceldaX={64}
-          ultrasonicoActivo={estado === 'APROXIMANDO_A'} fotoceldaActiva={estado === 'EN_ESTACION_A'}
-        />
-        <Estacion
-          letra="B" x={32} led={led(estado, 'B')}
-          ultrasonicoX={46} fotoceldaX={42}
-          ultrasonicoActivo={estado === 'APROXIMANDO_B'} fotoceldaActiva={estado === 'EN_ESTACION_B'}
+          letra="A" x={42} led={led(estado)}
+          ultrasonicoX={50}
+          ultrasonicoActivo={estado === 'APROXIMANDO_A' || estado === 'EN_ESTACION_A'}
         />
 
         {/* El carro */}
@@ -94,15 +89,12 @@ function Bodega({ esp32 }) {
   const temperatura = esp32?.temperatura
   return (
     <g className={`bodega ${alarma ? 'alarma' : ''}`}>
-      <rect x="30" y="22" width="26" height="13" rx="1.5" className="caja" />
-      <text x="38.5" y="27.5" className="titulo">Bodega</text>
-      <text x="38.5" y="32" className="dato">
+      <rect x="32" y="22" width="22" height="13" rx="1.5" className="caja" />
+      <text x="43" y="27.5" className="titulo">Bodega</text>
+      <text x="43" y="32" className="dato">
         {temperatura != null ? `${temperatura.toFixed(1)} °C` : '— °C'}
         {alarma ? ' ⚠' : ''}
       </text>
-      {/* Display de 7 segmentos: paquetes pendientes */}
-      <rect x="47" y="24" width="7" height="9" rx="0.8" className="display" />
-      <text x="50.5" y="31.4" className="digito7">{esp32?.paquetes ?? '-'}</text>
     </g>
   )
 }
@@ -124,20 +116,18 @@ function Barrera({ arriba }) {
   )
 }
 
-function Estacion({ letra, x, led: colorLed, ultrasonicoX, fotoceldaX, ultrasonicoActivo, fotoceldaActiva }) {
+function Estacion({ letra, x, led: colorLed, ultrasonicoX, ultrasonicoActivo }) {
   return (
     <g className="estacion">
       <rect x={x} y="38" width="16" height="10" rx="1.5" className="caja" />
       <text x={x + 5} y="45.3" className="letra">{letra}</text>
       {/* LED de la estación (rojo pendiente, verde entregado) */}
       <circle cx={x + 11.5} cy="42.5" r="2" fill={COLOR_LED[colorLed]} className="led" />
-      {/* Ultrasónico en la cara frontal */}
+      {/* Ultrasónico en la cara frontal, mirando de lado hacia la pista */}
       <g className={`ultrasonico ${ultrasonicoActivo ? 'activo' : ''}`}>
         <rect x={ultrasonicoX - 1.5} y="47.4" width="3" height="1.4" rx="0.3" />
         {ultrasonicoActivo && <path d={`M ${ultrasonicoX - 2} 50.5 Q ${ultrasonicoX} 52.5 ${ultrasonicoX + 2} 50.5`} className="onda" />}
       </g>
-      {/* Fotocelda junto a la línea */}
-      <circle cx={fotoceldaX} cy="57" r="1.1" className={`fotocelda ${fotoceldaActiva ? 'activa' : ''}`} />
     </g>
   )
 }

@@ -43,7 +43,7 @@ pio run -e etapa05_ultrasonicos -t upload -t monitor
 | `etapa07_rfid` | RC522 (**3.3 V**) | Copiar el UID de la tarjeta a `UID_AUTORIZADO` |
 | `etapa08_servo_rfid` | Servo (+ RFID) | Tarjeta autorizada baja el "Pare"; otra tarjeta no lo mueve |
 | `etapa09_7segmentos` | Display 7 segmentos + 74HC595 | Se ve el 8 completo; cuenta 0-9; muestra paquetes 2 → 1 → 0 |
-| `etapa10_dht_buzzer` | DHT11 + buzzer (con transistor) | Pitido al arrancar; alarma al pasar `UMBRAL_C` |
+| `etapa10_dht_buzzer` | DHT22 + buzzer (con transistor) | Pitido al arrancar; alarma al pasar `UMBRAL_TEMP_C` (en `ajustes.h`) |
 
 Las constantes que hay que ajustar (umbrales, UID, ángulos del servo) están
 al inicio de cada `main.cpp`, con comentarios.
@@ -58,8 +58,10 @@ al inicio de cada `main.cpp`, con comentarios.
   de la que da el USB. Aliméntenlo con una fuente externa de 5 V y unan las tierras.
 - **Error compilando ESP32Servo:** en `platformio.ini` cambien `ESP32Servo@^3.0.5` por `ESP32Servo@1.2.1`.
 - **Lecturas analógicas en 0 o 4095 siempre:** cable suelto, o el sensor alimentado a 5 V.
-- **DHT11 da error de lectura:** revisen la resistencia pull-up de 10k (si es el sensor suelto)
+- **DHT22 da error de lectura:** revisen la resistencia pull-up de 10k (si es el sensor suelto)
   y no lean más rápido que cada 2 segundos.
+- **El DHT da valores absurdos (p. ej. 2 °C en un cuarto normal):** el tipo de sensor no coincide.
+  Revisen `TIPO_DHT` en `include/ajustes.h` (`DHT22` o `DHT11`, según el que tengan).
 
 ## 5. Registro de pruebas (para el artículo)
 
@@ -82,6 +84,12 @@ Serial Monitor **y por WiFi** al servidor de la laptop (`../backend/`, contrato 
   `g++ -std=c++17 -I lib/recorrido/src pruebas_pc/prueba_recorrido.cpp lib/recorrido/src/Recorrido.cpp -o prueba`
 - Cola de eventos y JSON del enlace: `lib/enlace/` (C++ puro). Pruebas en el PC:
   `g++ -std=c++17 -I lib/enlace/src -I lib/recorrido/src pruebas_pc/prueba_enlace.cpp lib/enlace/src/Enlace.cpp lib/recorrido/src/Recorrido.cpp -o prueba_enlace`
+- Llegada a la estación con el ultrasónico (montaje sin fotoceldas, sensor de lado): `lib/llegada/`
+  (C++ puro). En `APROXIMANDO_x`, si el carro sigue a menos de `DIST_CERCA_CM` durante
+  `TIEMPO_EN_ESTACION_MS` (500 ms, tolera `LECTURAS_FALLIDAS_TOLERADAS` lecturas malas seguidas), se
+  marca la llegada como si fuera la fotocelda. Se activa con `LLEGADA_POR_ULTRASONICO` y las fotoceldas
+  se apagan con `USAR_FOTOCELDAS` (ambos en `ajustes.h`). Pruebas en el PC:
+  `g++ -std=c++17 -I lib/llegada/src pruebas_pc/prueba_llegada.cpp lib/llegada/src/Llegada.cpp -o prueba_llegada`
 - Valores a calibrar: `include/ajustes.h` (umbrales, UID, ángulos, URL del servidor).
 - Programa: `src/integrado/main.cpp`. El WiFi/HTTP corre en otra tarea (núcleo 0) para que el
   loop nunca espere a la red; sin WiFi todo funciona igual y los eventos esperan en la cola (32).

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#2b6cb0"/>
+  <!-- Pista cerrada -->
+  <rect x="96" y="128" width="320" height="256" rx="96" fill="none" stroke="#ffffff" stroke-width="28" opacity="0.9"/>
+  <!-- Paquete -->
+  <g transform="translate(256 256)">
+    <path d="M-72 -40 L0 -78 L72 -40 L72 44 L0 82 L-72 44 Z" fill="#f0b429" stroke="#1f2933" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M-72 -40 L0 -2 L72 -40 M0 -2 L0 82" fill="none" stroke="#1f2933" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+  <!-- Señal (punto de la red) -->
+  <circle cx="400" cy="128" r="34" fill="#27ab83" stroke="#ffffff" stroke-width="10"/>
+</svg>

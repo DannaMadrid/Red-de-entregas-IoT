@@ -2,7 +2,29 @@
 
 - **Responsable:** compañera de web (también `../database/`).
 - **Tecnología acordada:** React + Vite.
-- **Vistas previstas:** estado en vivo de la ronda, historial de rondas y métricas.
+- **Pestañas:** **En vivo** (`/api/estado` cada 1 s), **Historial** (rondas y alertas de la base de datos),
+  **Métricas** (indicadores + gráfica de temperatura) y **Sistema** (cómo funciona la maqueta, tipo wiki).
+  En el celular las pestañas van abajo y se puede "Agregar a la pantalla de inicio" (`public/manifest.webmanifest`).
+
+## Cómo usarla (estado al 2026-11-30)
+
+Necesita **Node ≥ 22.13** (por la base de datos). En este PC Node 26 está en `fnm`: si `node --version` dice
+20, usar `fnm exec --using=v26.13.1 <comando>` (con `npm.cmd` en vez de `npm`), o activar fnm en PowerShell.
+
+```powershell
+cd frontend
+npm install          # primera vez
+npm run build        # compila la página en frontend/dist
+cd ../backend
+npm start            # sirve la API Y la página en http://localhost:3000
+```
+
+- **Computador:** `http://localhost:3000`. **Celular** (conectado al mismo hotspot): `http://IP_DE_LA_LAPTOP:3000`
+  (la IP sale en la línea `(Wi-Fi)` al arrancar el servidor).
+- Después de cambiar algo en `src/`, repetir `npm run build` (el servidor no se reinicia; basta recargar).
+  Para desarrollar con recarga instantánea sigue sirviendo `npm run dev` (puerto 5173, proxy a `/api`).
+- Pruebas sin navegador: `node --test src/formato.test.js src/vistas/graficaTemperatura.test.js src/pista/geometria.test.js`.
+- `npm run lint`: los únicos errores que quedan son 2 previos en `src/pista/useAvance.js` (regla `react-hooks/refs`).
 
 Antes de empezar, lee en el [README principal](../README.md) cómo funciona el sistema y las reglas
 para trabajar con la misma cuenta de GitHub.
@@ -176,13 +198,15 @@ export function useEstado() {
 
 ---
 
-## 3. Lo que todavía NO existe en el servidor
+## 3. Base de datos y lo que todavía NO existe
 
-| Qué | Para qué | Dónde se conecta |
-|---|---|---|
-| Base de datos | Historial de rondas y métricas (el servidor solo guarda 500 eventos y los pierde al cerrarse) | Ver [`../database/README.md`](../database/README.md) |
-| Rutas de historial (p. ej. `GET /api/rondas`) | Que la página lea de la base de datos | `backend/src/servidor.js`, junto a las rutas que ya existen |
-| Socket.IO | Empujar los eventos a la página al instante en vez de preguntar cada segundo | El mismo punto que la base de datos (ver `database/README.md`) |
+La base de datos y las rutas de historial (`/api/rondas`, `/api/rondas/:id`, `/api/metricas`,
+`/api/temperaturas`, `/api/alertas`) **ya existen** (2026-11-30): ver [`../database/README.md`](../database/README.md).
+Se conectan en `backend/src/index.js`, que también sirve la página compilada.
+
+| Qué falta | Para qué |
+|---|---|
+| Socket.IO | Empujar los eventos a la página al instante en vez de preguntar cada segundo (hoy: cada 1 s en vivo, cada 5–30 s en historial/métricas) |
 
 Esas partes tocan `backend/`. **Coordinen con Danna antes de editar esos archivos** (README principal,
 sección "Trabajar en equipo"), y no cambien las rutas que ya usan el ESP32 y el robot

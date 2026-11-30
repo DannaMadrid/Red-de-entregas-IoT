@@ -68,20 +68,24 @@ export function puntoEn(s) {
 }
 
 // Distancias (cm desde la parada de la bodega) de lo que hay en la pista.
-// La recta de abajo (donde están A y B) empieza en (72, 60) y va hacia la izquierda.
+// La recta de abajo (donde está la estación A) empieza en (72, 60) y va hacia la izquierda.
 const INICIO_ABAJO = 22 + CUARTO + 14 + CUARTO // ≈ 92,5 cm
 const enRectaDeAbajo = (x) => INICIO_ABAJO + (72 - x)
 
+// Montaje actual (2026-11-30): UNA sola estación (A), sin fotoceldas ni display.
+// El ultrasónico de A está DE LADO, frente a la parada: detecta el carro cuando
+// pasa junto a él, y si se queda ahí 0,5 s el ESP32 marca la llegada.
 export const LUGARES = {
   bodega: 0,                          // parada frente a la barrera, en (50, 10)
   barrera: 10,                        // el brazo cruza la línea en x = 60
   lluviaDesde: 22 + CUARTO,           // lado derecho de la pista: zona de "carretera mojada"
   lluviaHasta: 22 + CUARTO + 14,
-  ultrasonicoA: enRectaDeAbajo(70),   // la caja A tiene el ultrasónico en x ≈ 70
-  paradaA: enRectaDeAbajo(60),        // (60, 60)
-  ultrasonicoB: enRectaDeAbajo(46),   // x ≈ 46
-  paradaB: enRectaDeAbajo(38),        // (38, 60)
+  paradaA: enRectaDeAbajo(50),        // (50, 60): centro de la recta de abajo
+  ultrasonicoA: enRectaDeAbajo(50),   // de lado, frente a la parada
 }
+
+// Tramo de regreso: recta de arriba, antes de la barrera
+const REGRESO = VUELTA - 12
 
 /**
  * A dónde debe ir el carro en el dibujo según el estado de la ronda.
@@ -91,12 +95,14 @@ export const LUGARES = {
 export const OBJETIVO_POR_ESTADO = {
   EN_BODEGA: VUELTA,                         // completa la vuelta hasta la parada de la bodega (= 0)
   SALIDA_AUTORIZADA: INICIO_ABAJO - 6,       // pasó la barrera y la zona de lluvia, rumbo a A
-  APROXIMANDO_A: enRectaDeAbajo(71),        // frente al ultrasónico A, antes de la fotocelda
-  EN_ESTACION_A: LUGARES.paradaA,
-  ENTREGADO_A: enRectaDeAbajo(50),           // sale de A rumbo a B
-  APROXIMANDO_B: enRectaDeAbajo(47),        // frente al ultrasónico B
-  EN_ESTACION_B: LUGARES.paradaB,
-  ENTREGADO_B: VUELTA - 12,                  // vuelve por la izquierda y arriba, hasta antes de la barrera
+  APROXIMANDO_A: enRectaDeAbajo(54),         // empieza a pasar junto al ultrasónico A
+  EN_ESTACION_A: LUGARES.paradaA,            // detenido frente al ultrasónico
+  ENTREGADO_A: REGRESO,                      // entregó: vuelve por la izquierda y arriba hacia la bodega
+  // La estación B ya no existe; si llegan estos estados (p. ej. del simulador),
+  // el carro sigue en el tramo de regreso.
+  APROXIMANDO_B: REGRESO,
+  EN_ESTACION_B: REGRESO,
+  ENTREGADO_B: REGRESO,
 }
 
 /**
@@ -116,18 +122,18 @@ export function siguienteObjetivo(avanzado, estado) {
   return objetivo
 }
 
-/** Cuántas entregas lleva la ronda (igual que entregasHechas() del firmware). */
-export function entregasHechas(estado) {
-  if (['ENTREGADO_A', 'APROXIMANDO_B', 'EN_ESTACION_B'].includes(estado)) return 1
-  if (estado === 'ENTREGADO_B') return 2
-  return 0
+// Estados en los que el paquete de A ya se entregó (igual que entregasHechas() >= 1 del firmware).
+const A_ENTREGADO = ['ENTREGADO_A', 'APROXIMANDO_B', 'EN_ESTACION_B', 'ENTREGADO_B']
+
+/** ¿Ya se entregó el paquete de la estación A en esta ronda? */
+export function entregadoA(estado) {
+  return A_ENTREGADO.includes(estado)
 }
 
-/** Color de los LEDs de una estación (igual que ledA()/ledB() del firmware). */
-export function led(estado, estacion) {
+/** Color del LED de la estación A (igual que ledA() del firmware). */
+export function led(estado) {
   if (estado === 'EN_BODEGA') return 'APAGADO'
-  const necesarias = estacion === 'A' ? 1 : 2
-  return entregasHechas(estado) >= necesarias ? 'VERDE' : 'ROJO'
+  return entregadoA(estado) ? 'VERDE' : 'ROJO'
 }
 
 /** La barrera está arriba solo en SALIDA_AUTORIZADA (barreraArriba() del firmware). */

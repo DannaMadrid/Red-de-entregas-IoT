@@ -1,0 +1,12 @@
+{
+  "name": "Red de mini-entregas IoT",
+  "short_name": "Mini-entregas",
+  "description": "Ronda en vivo, historial y métricas de la red de mini-entregas (ESP32 + mBot).",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f8",
+  "theme_color": "#2b6cb0",
+  "icons": [{ "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -19,7 +19,7 @@ Todo se registra en una base de datos y se ve en una aplicación web.
   Reglas en `README.md` (sección "Trabajar en equipo"): `git config user.name` propio por PC,
   `git pull` antes de empezar y antes de `push`, nunca `push --force`, `git add` solo de sus carpetas.
 - **Danna:** robot (`mBot/`), ESP32 (`mini-entregas-iot/`), servidor puente (`backend/`), ensayos.
-- **Compañera de web:** `frontend/` y `database/`. Sus guías: `frontend/README.md` y `database/README.md`.
+- **Michel (web):** `frontend/` y `database/`. Sus guías: `frontend/README.md` y `database/README.md`.
   Se conecta al servidor con `crearApp({ alRecibirSync })` en `backend/src/index.js` (único archivo
   de `backend/` que se comparte: coordinar antes de editarlo).
 - **No romper el contrato** (`backend/README.md`): `/api/esp32/sync` y `/api/robot/estado` los usan el
@@ -35,11 +35,14 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 | `mini-entregas-iot/lib/recorrido/` | Máquina de estados de la ronda, C++ puro | 63/63 pruebas (`pruebas_pc/prueba_recorrido.cpp`, g++) |
 | `mini-entregas-iot/src/integrado/` | `env:integrado`: todo el sistema + WiFi (tarea en núcleo 0 → `POST /api/esp32/sync`) | Probado con el ESP32 real (2026-11-26): WiFi + comandos por Serial; faltan los sensores reales en la maqueta |
 | `mini-entregas-iot/lib/enlace/` | Cola de eventos (32) + JSON del sync + ack + comandos de red por Serial, C++ puro | 75/75 pruebas (`pruebas_pc/prueba_enlace.cpp`) |
+| `mini-entregas-iot/lib/llegada/` | Detector de permanencia: llegada = ultrasónico cerca durante T (reemplaza a la fotocelda), C++ puro | `pruebas_pc/prueba_llegada.cpp` escrita (2026-11-30); **sin correr**: el PC de Michel no tiene g++. Compila para el ESP32 |
 | `mBot/proyectoRobot/visionRobot1/` | Robot: Python 3.11 (venv en `mBot/proyectoRobot/visionRobot1/.venv`, el que tiene TensorFlow/Keras; `mBot/proyectoRobot/.venv` NO sirve para la CNN), OpenCV + CNN de señales, Bluetooth | Copia de IOT con PARE condicionado (ver abajo) |
 | `README.md` | Vista general, cómo probar sin hardware y reglas de trabajo en equipo | Vigente |
-| `backend/` | Servidor puente Node + Express 5 (en memoria), contrato en su README, simulador del ESP32 (`npm run simular`), enganche `alRecibirSync` | 17/17 pruebas (`npm test`); probado con el ESP32 real y el robot |
-| `database/`, `frontend/` | Solo README con la guía de integración (ejemplo SQLite probado) | Por hacer (compañera de web) |
-| `docs/`, `simulador/` | **No existen**: el contrato está en `backend/README.md` y el simulador en `backend/herramientas/` | — |
+| `backend/` | Servidor puente Node + Express 5, contrato en su README, simulador del ESP32 (`npm run simular`). `src/index.js` engancha la BD (`alRecibirSync`), registra sus rutas y sirve `frontend/dist` | 17/17 pruebas (`npm test`); probado con el ESP32 real y el robot |
+| `database/` | SQLite (`node:sqlite`, Node ≥ 22.13): tablas `eventos` y `temperaturas`; rondas y métricas se arman al consultar (`rondas.js`); rutas `/api/rondas`, `/api/rondas/:id`, `/api/metricas`, `/api/temperaturas`, `/api/alertas` | 19/19 (`node --test database/pruebas/` desde la raíz); probado con el simulador (2026-11-30) |
+| `frontend/` | React + Vite: pestañas En vivo / Historial / Métricas / Sistema (hash `#/...`), adaptada al celular + manifest. `npm run build` → la sirve el backend en `:3000` | Hecha 2026-11-30 (Michel); falta revisión visual en celular y con el ESP32 real |
+| `docs/superpowers/` | Diseño y plan de la web + BD (2026-11-30) | — |
+| `simulador/` | **No existe**: el simulador está en `backend/herramientas/` | — |
 
 ## Hardware y decisiones fijadas
 - Maqueta: cartulina ~100×70 cm, circuito cerrado sentido horario, curvas R=18 cm. Orden: bodega (barrera)
@@ -49,7 +52,7 @@ Todo se registra en una base de datos y se ve en una aplicación web.
   (perfil ágil: SIGA 0,25 s, VELOCIDAD_60 0,125 s, ZONA_ESCOLAR 0,5 s).
 - Barrera = servo tipo parqueadero: PARE (0°) brazo acostado con la señal sobre la línea; LIBRE (90°) vertical.
 - ESP32 fijo en la bodega (2 protoboards, sin soldar). Display: 7 segmentos de 1 dígito con 74HC595
-  (GPIO 21 datos, 22 reloj, SH_CP y ST_CP unidos), muestra paquetes pendientes. DHT11 + buzzer fijos en la
+  (GPIO 21 datos, 22 reloj, SH_CP y ST_CP unidos), muestra paquetes pendientes. DHT22 (no DHT11: `TIPO_DHT` en `ajustes.h`) + buzzer fijos en la
   bodega (cadena de frío). Servo con fuente de 5 V aparte y GND común.
 - Sensores analógicos solo en ADC1 (32–39) porque ADC2 no funciona con WiFi.
 
@@ -87,6 +90,22 @@ sin ultrasónico previo; el pulsador solo cuenta en EN_ESTACION_x; RFID en ruta 
 hechas); 2.ª lectura en SALIDA_AUTORIZADA se ignora; lluvia en ruta se mantiene hasta el reingreso; LEDs
 apagados en bodega, rojo pendiente, verde entregado. La futura máquina JS/servidor debe usar estos mismos nombres.
 
+**Montaje actual sin fotoceldas (2026-11-30, `ajustes.h`):** `USAR_FOTOCELDAS = false` (con los pines 36/39
+sueltos la ronda saltaba sola a EN_ESTACION_x) y `LLEGADA_POR_ULTRASONICO = true`: el ultrasónico va **de lado**
+(no mide a qué distancia viene el carro), así que en APROXIMANDO_x la llegada se marca si el carro sigue cerca
+`TIEMPO_EN_ESTACION_MS` = 500 ms (entra a la ronda como FOTOCELDA_x con origen `ultrasonico`; recorrido y
+contrato sin cambios). Funciona sin PARE en la estación (DETENERSE frena al robot); falta medir en la maqueta que
+el robot alcance a frenar frente al sensor y que al pasar sin detenerse esté < 500 ms frente a él. Con PARE
+impreso en la estación (`SISTEMA_PARE_EN_ESTACIONES = True` en el robot) subir T a ~2000 ms.
+Pulsador A en GPIO 17 y B en GPIO 16 (el 16 de la placa de Michel parece dañado). Sensor de temperatura: DHT22.
+
+**Decisión (2026-11-30): la maqueta tiene UNA sola estación (A), sin display ni fotoceldas.** El firmware no se
+cambió (sigue conociendo B: tras ENTREGADO_A la tarjeta cierra la ronda como REINGRESO y el Serial dice "1 de 2";
+el puente GPIO 35→GND evita que el ultrasónico B dispare APROXIMANDO_B). La web y la BD sí están adaptadas:
+`database/rondas.js` `ESTACIONES = ["A"]` (completa = entregó en A; eventos de B se ignoran), la animación
+(`frontend/src/pista/geometria.js`: A en el centro de la recta de abajo, ultrasónico de lado frente a la parada,
+tras entregar vuelve a la bodega; estados B = tramo de regreso), textos, Historial, Métricas y Sistema.
+
 Firmware integrado: comandos por Serial `t n x a A 1 b B 2 l c v ?` (ver README de mini-entregas-iot, sección 6).
 
 ## Robot (copia IOT de visionRobot1)
@@ -106,7 +125,7 @@ Firmware integrado: comandos por Serial `t n x a A 1 b B 2 l c v ?` (ver README 
 2. Enlace real → **probado sin el mBot (2026-11-26)**: ESP32 real (firmware integrado con WiFi, comandos por
    Serial) → hotspot → servidor (`backend/`) → robot (`--sistema servidor --salida consola`). Ronda completa
    con órdenes y liberaciones correctas, 0 eventos perdidos. Falta repetirlo con el mBot y el PARE real.
-3. RFID + servo (barrera). 4. Sensores restantes (lluvia, DHT11/buzzer, display). 5. Todo con la estación B.
+3. RFID + servo (barrera). 4. Sensores restantes (lluvia, DHT22/buzzer, display). 5. Todo con la estación B.
 Después: BD (`database/schema.sql`), frontend React (en vivo, historial, métricas) y datos para el artículo.
 
 ## Pendientes conocidos
