@@ -14,6 +14,7 @@ constexpr unsigned long RFID_IGNORAR_REPETIDA_MS = 2000;  // la misma tarjeta ap
 constexpr int ANGULO_PARE = 0;    // brazo acostado sobre la vía (señal plana sobre la línea)
 constexpr int ANGULO_LIBRE = 90;  // brazo vertical (señal de canto, fuera de la cámara)
 constexpr unsigned long SERVO_PASO_MS = 15;  // 2° cada 15 ms ≈ 0.7 s de recorrido completo
+constexpr unsigned long SERVO_SOLTAR_MS = 500;  // quieto en su posición este tiempo: se suelta (no tiembla)
 
 // ---------------- Ultrasónicos (etapa 5) ----------------
 constexpr float DIST_CERCA_CM = 15.0;           // a menos de esto: "carro cerca"
@@ -30,8 +31,16 @@ constexpr unsigned long PERIODO_ULTRASONICO_MS = 60;
 // aproximación, así que el carro debe estar ~0,7 s frente al sensor en total.
 // Con un PARE impreso en la estación (robot: SISTEMA_PARE_EN_ESTACIONES = True) se puede subir a ~2000.
 constexpr bool LLEGADA_POR_ULTRASONICO = true;
-constexpr unsigned long TIEMPO_EN_ESTACION_MS = 500;
+// 2026-11-30 (video, sin PARE impreso en la estación): 0 = la llegada se marca en la
+// lectura siguiente a la aproximación (~60 ms), así el robot recibe DETENERSE apenas
+// pasa frente al sensor. Con 500 el carro (que no se detiene solo) se podía pasar.
+constexpr unsigned long TIEMPO_EN_ESTACION_MS = 0;
 constexpr uint8_t LECTURAS_FALLIDAS_TOLERADAS = 2;  // sin eco / ruido: más de esto seguidas = el carro se fue
+
+// Maqueta con UNA sola estación (2026-11-30): false = después de entregar en A no se
+// mide el ultrasónico B (su eco en el pin 35 está suelto y podría inventar una
+// aproximación a B que pondría al robot en LENTO de regreso).
+constexpr bool USAR_ESTACION_B = false;
 
 // ---------------- Fotoceldas (etapa 4) ----------------
 // false = el firmware no las lee (montaje sin fotoceldas): la llegada a la estación se

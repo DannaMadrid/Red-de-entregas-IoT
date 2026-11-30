@@ -1,0 +1,5 @@
+# La base de datos es local de cada PC: se crea sola al correr el servidor.
+*.db
+*.db-wal
+*.db-shm
+*.db-journal

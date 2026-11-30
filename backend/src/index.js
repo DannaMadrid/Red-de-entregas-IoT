@@ -11,6 +11,7 @@ import express from "express";
 
 import { guardarSync } from "../../database/guardar.js";
 import { registrarRutas } from "../../database/rutas.js";
+import { conectarBaseDatos } from "../../database/danna/index.js";
 import { esp32Conectado } from "./logica.js";
 import { crearApp } from "./servidor.js";
 
@@ -21,8 +22,29 @@ const PUERTO = Number(process.env.PUERTO ?? 3000);
 //  rutas de historial y métricas (/api/rondas, /api/metricas, ...).
 //  Ver database/README.md. Un fallo de la BD no afecta al ESP32.
 // ---------------------------------------------------------------------
-const { app, memoria } = crearApp({ alRecibirSync: guardarSync });
+//  Hay DOS bases de datos en paralelo (2026-11-30), cada una en su archivo:
+//   - database/ (Michel): eventos + temperaturas; la usa la página
+//     (/api/rondas, /api/metricas, /api/temperaturas, /api/alertas).
+//   - database/danna/ (Danna): recorridos, entregas (viaje/espera) y
+//     lecturas, para el artículo (/api/recorridos, /api/recorridos/metricas,
+//     /api/eventos, /api/lecturas). Archivo: database/danna/entregas.db.
+//  Cada una guarda por separado: si una falla, la otra sigue guardando.
+// ---------------------------------------------------------------------
+const bdDanna = conectarBaseDatos();
+
+function guardarEnLasDos(sync) {
+  for (const [nombre, guardar] of [["bd", guardarSync], ["bd danna", bdDanna.guardarSync]]) {
+    try {
+      guardar(sync);
+    } catch (error) {
+      console.log(`[${nombre}] no se pudo guardar el sync: ${error.message}`);
+    }
+  }
+}
+
+const { app, memoria } = crearApp({ alRecibirSync: guardarEnLasDos });
 registrarRutas(app);
+bdDanna.agregarRutas(app);
 
 // ---------------------------------------------------------------------
 //  Página web (frontend/ compilado con npm run build): la misma dirección

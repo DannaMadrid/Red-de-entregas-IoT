@@ -140,8 +140,28 @@ int anguloActual = ANGULO_PARE;
 int anguloObjetivo = ANGULO_PARE;
 unsigned long tServo = 0;
 
+// 2026-11-30: con el WiFi encendido el servo temblaba quieto en su posición (en la etapa 8,
+// sin WiFi, no). Al llegar se "suelta" (detach: sin pulsos no tiembla) y se vuelve a
+// conectar solo para moverse. El brazo vertical se queda por equilibrio y el acostado
+// apoyado. Al reconectar, la librería emite un instante 90° (su valor por defecto): no
+// se nota porque 90° es el destino al subir o la posición actual al bajar.
+bool servoConectado = true;
+
 void moverServo() {
-  if (anguloActual == anguloObjetivo || millis() - tServo < SERVO_PASO_MS) return;
+  if (anguloActual == anguloObjetivo) {
+    if (servoConectado && millis() - tServo >= SERVO_SOLTAR_MS) {
+      servo.detach();
+      servoConectado = false;
+    }
+    return;
+  }
+  if (millis() - tServo < SERVO_PASO_MS) return;
+  if (!servoConectado) {
+    servo.setPeriodHertz(50);
+    servo.attach(PIN_SERVO, 500, 2400);
+    servo.write(anguloActual);
+    servoConectado = true;
+  }
   tServo = millis();
   int diferencia = anguloObjetivo - anguloActual;
   if (abs(diferencia) <= 2) anguloActual = anguloObjetivo;
@@ -250,6 +270,7 @@ void leerCercania() {
   bool esperaAproximacion = (s == Estado::SALIDA_AUTORIZADA || s == Estado::ENTREGADO_A);
   bool esperaLlegada = LLEGADA_POR_ULTRASONICO && (s == Estado::APROXIMANDO_A || s == Estado::APROXIMANDO_B);
   if (!esperaAproximacion && !esperaLlegada) return;
+  if (!USAR_ESTACION_B && (s == Estado::ENTREGADO_A || s == Estado::APROXIMANDO_B)) return;  // ajustes.h
   if (millis() - tUltrasonico < PERIODO_ULTRASONICO_MS) return;
   tUltrasonico = millis();
 
@@ -368,7 +389,28 @@ String uidComoTexto(const MFRC522::Uid& uid) {
   return s;
 }
 
+// Vigilante del lector (2026-11-30). Con la etapa 7 (sin WiFi) la tarjeta se lee bien,
+// pero en el integrado no: el WiFi arranca DESPUÉS del RC522 y sus picos de consumo
+// pueden reiniciar el lector, que vuelve con la antena apagada (responde, pero no ve
+// tarjetas). Cada 2 s se revisa la antena; si está apagada o el lector no responde,
+// se vuelve a iniciar.
+unsigned long tVigilarRfid = 0;
+unsigned int reiniciosRfid = 0;
+
+void vigilarRfid() {
+  if (millis() - tVigilarRfid < 2000) return;
+  tVigilarRfid = millis();
+  byte version = rfid.PCD_ReadRegister(MFRC522::VersionReg);
+  byte tx = rfid.PCD_ReadRegister(MFRC522::TxControlReg);
+  bool responde = (version != 0x00 && version != 0xFF);
+  if (responde && (tx & 0x03) == 0x03) return;  // antena encendida: todo bien
+  rfid.PCD_Init();
+  reiniciosRfid++;
+  Serial.printf("[rfid] lector reiniciado #%u (version=0x%02X, antena=0x%02X)\n", reiniciosRfid, version, tx);
+}
+
 void leerRfid() {
+  vigilarRfid();
   if (millis() - tRfid < 100) return;
   tRfid = millis();
   if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial()) return;
@@ -703,6 +745,9 @@ void imprimirSensores() {
                 digitalRead(PIN_BTN_B) == LOW ? "presionado" : "suelto");
   Serial.printf("DHT22: %.1f C, %.0f %% humedad\n", temperatura, humedadAire);
   Serial.printf("Servo: %d grados (objetivo %d)\n", anguloActual, anguloObjetivo);
+  Serial.printf("RFID: version=0x%02X antena=0x%02X (bien: 0x..3) reinicios=%u\n",
+                rfid.PCD_ReadRegister(MFRC522::VersionReg), rfid.PCD_ReadRegister(MFRC522::TxControlReg),
+                reiniciosRfid);
   Serial.println("-------------------------");
 }
 
