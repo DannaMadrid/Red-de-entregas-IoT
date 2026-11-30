@@ -40,8 +40,10 @@ Todo se registra en una base de datos y se ve en una aplicación web.
 | `README.md` | Vista general, cómo probar sin hardware y reglas de trabajo en equipo | Vigente |
 | `backend/` | Servidor puente Node + Express 5, contrato en su README, simulador del ESP32 (`npm run simular`). `src/index.js` engancha la BD (`alRecibirSync`), registra sus rutas y sirve `frontend/dist` | 17/17 pruebas (`npm test`); probado con el ESP32 real y el robot |
 | `database/` | SQLite (`node:sqlite`, Node ≥ 22.13): tablas `eventos` y `temperaturas`; rondas y métricas se arman al consultar (`rondas.js`); rutas `/api/rondas`, `/api/rondas/:id`, `/api/metricas`, `/api/temperaturas`, `/api/alertas` | 19/19 (`node --test database/pruebas/` desde la raíz); probado con el simulador (2026-11-30) |
+| `database/danna/` | BD de Danna **en paralelo** (2026-11-30): recorridos, entregas con viaje/espera y lecturas, para el artículo. Archivo `database/danna/entregas.db`. Rutas `/api/recorridos`, `/api/recorridos/:id`, `/api/recorridos/metricas`, `/api/eventos`, `/api/lecturas`. `backend/src/index.js` guarda cada sync en las dos BD (si una falla la otra sigue) y luego avisa a Telegram | 8/8 (`node --test database/danna/pruebas/*.test.js`) |
 | `frontend/` | React + Vite: pestañas En vivo / Historial / Métricas / Sistema (hash `#/...`), adaptada al celular + manifest. `npm run build` → la sirve el backend en `:3000` | Hecha 2026-11-30 (Michel); falta revisión visual en celular y con el ESP32 real |
-| `docs/superpowers/` | Diseño y plan de la web + BD (2026-11-30) | — |
+| `notificaciones/` | Avisos por Telegram (un bot, 3 chats: conductor, bodega, estación A) desde `alRecibirSync`; token y chats en `telegram.json` (fuera de git); `npm run telegram:ids` en backend | 19/19 (`node --test notificaciones/pruebas/`); falta probar el envío real: la WiFi "Estudiantes" bloquea `api.telegram.org`, probar en el hotspot |
+| `docs/superpowers/` | Diseño y plan de la web + BD y de Telegram (2026-11-30) | — |
 | `simulador/` | **No existe**: el simulador está en `backend/herramientas/` | — |
 
 ## Hardware y decisiones fijadas
@@ -93,15 +95,23 @@ apagados en bodega, rojo pendiente, verde entregado. La futura máquina JS/servi
 **Montaje actual sin fotoceldas (2026-11-30, `ajustes.h`):** `USAR_FOTOCELDAS = false` (con los pines 36/39
 sueltos la ronda saltaba sola a EN_ESTACION_x) y `LLEGADA_POR_ULTRASONICO = true`: el ultrasónico va **de lado**
 (no mide a qué distancia viene el carro), así que en APROXIMANDO_x la llegada se marca si el carro sigue cerca
-`TIEMPO_EN_ESTACION_MS` = 500 ms (entra a la ronda como FOTOCELDA_x con origen `ultrasonico`; recorrido y
-contrato sin cambios). Funciona sin PARE en la estación (DETENERSE frena al robot); falta medir en la maqueta que
-el robot alcance a frenar frente al sensor y que al pasar sin detenerse esté < 500 ms frente a él. Con PARE
-impreso en la estación (`SISTEMA_PARE_EN_ESTACIONES = True` en el robot) subir T a ~2000 ms.
+`TIEMPO_EN_ESTACION_MS` (entra a la ronda como FOTOCELDA_x con origen `ultrasonico`; recorrido y contrato sin
+cambios). **Video (2026-11-30, Danna): `TIEMPO_EN_ESTACION_MS = 0`** → la llegada sale ~100 ms después de la
+aproximación y DETENERSE frena al robot frente al sensor (con 500 se podía pasar); **sin PARE impreso en la
+estación**. Medido: mBot frente al sensor 6 cm, sin él 36 cm (`DIST_CERCA_CM` = 15 sirve). Con PARE impreso en
+la estación (`SISTEMA_PARE_EN_ESTACIONES = True` en el robot) subir T a ~2000 ms.
+`USAR_ESTACION_B = false`: tras ENTREGADO_A no se mide el ultrasónico B (eco suelto en el pin 35).
+Servo: se suelta (`detach`) `SERVO_SOLTAR_MS` = 500 ms después de llegar (con WiFi temblaba quieto; en la etapa 8
+no). RFID: vigilante cada 2 s que reinicia el RC522 si la antena se apaga (`v` muestra version/antena/reinicios).
+**Ronda real probada (2026-11-30)** con RFID, ultrasónico, pulsador, lluvia y DHT22 reales y el mBot por el
+servidor (`--salida mbot`: presionar `i` en la ventana del video). Pendiente: la lluvia se activa ~600 ms después
+de cada SALIDA con el sensor seco (sospecha eléctrica: servo/LEDs, GPIO 33 junto al 32); medir con `v` antes y
+después de `t`.
 Pulsador A en GPIO 17 y B en GPIO 16 (el 16 de la placa de Michel parece dañado). Sensor de temperatura: DHT22.
 
-**Decisión (2026-11-30): la maqueta tiene UNA sola estación (A), sin display ni fotoceldas.** El firmware no se
-cambió (sigue conociendo B: tras ENTREGADO_A la tarjeta cierra la ronda como REINGRESO y el Serial dice "1 de 2";
-el puente GPIO 35→GND evita que el ultrasónico B dispare APROXIMANDO_B). La web y la BD sí están adaptadas:
+**Decisión (2026-11-30): la maqueta tiene UNA sola estación (A), sin display ni fotoceldas.** `lib/recorrido` no
+se cambió (sigue conociendo B: tras ENTREGADO_A la tarjeta cierra la ronda como REINGRESO y el Serial dice "1 de 2";
+`USAR_ESTACION_B = false` evita que el ultrasónico B dispare APROXIMANDO_B). La web y la BD sí están adaptadas:
 `database/rondas.js` `ESTACIONES = ["A"]` (completa = entregó en A; eventos de B se ignoran), la animación
 (`frontend/src/pista/geometria.js`: A en el centro de la recta de abajo, ultrasónico de lado frente a la parada,
 tras entregar vuelve a la bodega; estados B = tramo de regreso), textos, Historial, Métricas y Sistema.

@@ -12,6 +12,7 @@ import express from "express";
 import { guardarSync } from "../../database/guardar.js";
 import { registrarRutas } from "../../database/rutas.js";
 import { conectarBaseDatos } from "../../database/danna/index.js";
+import { crearNotificador } from "../../notificaciones/telegram.js";
 import { esp32Conectado } from "./logica.js";
 import { crearApp } from "./servidor.js";
 
@@ -20,7 +21,8 @@ const PUERTO = Number(process.env.PUERTO ?? 3000);
 // ---------------------------------------------------------------------
 //  Base de datos (database/): guarda cada sync del ESP32 y agrega las
 //  rutas de historial y métricas (/api/rondas, /api/metricas, ...).
-//  Ver database/README.md. Un fallo de la BD no afecta al ESP32.
+//  Avisos por Telegram (notificaciones/): conductor, bodega y estación.
+//  Un fallo de cualquiera de los dos no afecta al ESP32 ni al otro.
 // ---------------------------------------------------------------------
 //  Hay DOS bases de datos en paralelo (2026-11-30), cada una en su archivo:
 //   - database/ (Michel): eventos + temperaturas; la usa la página
@@ -32,7 +34,14 @@ const PUERTO = Number(process.env.PUERTO ?? 3000);
 // ---------------------------------------------------------------------
 const bdDanna = conectarBaseDatos();
 
-function guardarEnLasDos(sync) {
+const notificarTelegram = crearNotificador();
+console.log(
+  notificarTelegram
+    ? "[telegram] avisos activados (notificaciones/telegram.json)"
+    : "[telegram] desactivado: falta notificaciones/telegram.json (ver notificaciones/README.md)",
+);
+
+function alRecibirSync(sync) {
   for (const [nombre, guardar] of [["bd", guardarSync], ["bd danna", bdDanna.guardarSync]]) {
     try {
       guardar(sync);
@@ -40,9 +49,11 @@ function guardarEnLasDos(sync) {
       console.log(`[${nombre}] no se pudo guardar el sync: ${error.message}`);
     }
   }
+  // Aunque una BD falle, los avisos salen (y no se espera a Telegram).
+  notificarTelegram?.(sync);
 }
 
-const { app, memoria } = crearApp({ alRecibirSync: guardarEnLasDos });
+const { app, memoria } = crearApp({ alRecibirSync });
 registrarRutas(app);
 bdDanna.agregarRutas(app);
 

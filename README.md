@@ -66,6 +66,7 @@ Si "llueve" durante la ronda, toda orden NORMAL pasa a LENTO hasta volver a la b
 | [`backend/`](backend/README.md) | Servidor puente: Node + Express. Contrato de la API y simulador del ESP32. También guarda en la BD y sirve la página | Danna | Funciona y probado con el ESP32 real |
 | [`frontend/`](frontend/README.md) | Página web y aplicación para el celular (React + Vite): En vivo, Historial, Métricas, Sistema | Michel | Hecha (2026-11-30); falta revisarla en el celular con el ESP32 real |
 | [`database/`](database/README.md) | Base de datos SQLite (`node:sqlite`): eventos y temperatura; rondas y métricas calculadas | Michel | Hecha y probada con el simulador (2026-11-30) |
+| [`notificaciones/`](notificaciones/README.md) | Avisos por Telegram a conductor, bodega y estación A | Michel | Hecho (2026-11-30); falta configurar el bot y probar con internet del hotspot |
 | [`mini-entregas-iot/`](mini-entregas-iot/README.md) | Firmware del ESP32 (PlatformIO). `src/integrado/` es el programa completo con WiFi | Danna | Funciona; falta calibrar en la maqueta |
 | `mBot/proyectoRobot/visionRobot1/` | Robot: Python, OpenCV, red neuronal de señales, Bluetooth al mBot | Danna | Funciona; falta ensayo del PARE con el trípode |
 | [`CLAUDE.md`](CLAUDE.md) | Contexto técnico completo del proyecto (para Claude Code y para quien quiera el detalle) | — | Vigente |
