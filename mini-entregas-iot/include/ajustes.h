@@ -55,9 +55,7 @@ constexpr bool MOJADO_BAJA_EL_VALOR = false;  // sensor de 3 pines: el agua SUBE
 constexpr unsigned long LLUVIA_ESTABLE_MS = 500;
 
 // ---------------- DHT22 + buzzer (etapa 10) ----------------
-// Tipo de sensor para la librería de Adafruit: DHT22 (el que tenemos) o DHT11.
-// Con el tipo equivocado las lecturas salen absurdas (p. ej. 1,9 °C en un cuarto normal).
-#define TIPO_DHT DHT22
+// El tipo de sensor (TIPO_DHT = 22) está en include/pines.h.
 constexpr float UMBRAL_TEMP_C = 30.0;
 constexpr float HISTERESIS_TEMP_C = 1.0;
 constexpr bool BUZZER_PASIVO = false;

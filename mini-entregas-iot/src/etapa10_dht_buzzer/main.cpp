@@ -6,14 +6,14 @@
 // Éxito: al arrancar suena un pitido corto; al calentar el sensor por encima de UMBRAL_TEMP_C
 //        (mano o secador suave) suena la alarma, y se apaga cuando baja de
 //        UMBRAL_TEMP_C - HISTERESIS_TEMP_C.
-// El tipo de sensor (TIPO_DHT), los umbrales y BUZZER_PASIVO están en include/ajustes.h,
-// los mismos que usa el firmware integrado.
+// El tipo de sensor (TIPO_DHT) está en include/pines.h. Los umbrales y BUZZER_PASIVO están en
+// include/ajustes.h: los mismos que usa el firmware integrado.
 #include <Arduino.h>
 #include <DHT.h>
 #include "pines.h"
 #include "ajustes.h"
 
-DHT dht(PIN_DHT, TIPO_DHT);
+DHT dht(PIN_DHT, TIPO_DHT);  // tipo en pines.h (es un DHT22)
 bool alarma = false;
 unsigned long tLectura = 0, tPitido = 0;
 bool buzzerEncendido = false;

@@ -43,6 +43,10 @@ constexpr uint8_t PIN_LLUVIA = 32;       // salida AO del módulo (ADC1), módul
 
 // ---------------- Prueba de mesa (en el diseño van a bordo del carro) ----------------
 constexpr uint8_t PIN_DHT    = 15;  //
+// Tipo de sensor de temperatura: 11 = DHT11 (azul), 22 = DHT22/AM2302 (blanco).
+// El de la maqueta es DHT22: leído como DHT11, la humedad se queda en 26,2 % y la temperatura
+// "da vueltas" entre 0 y 2,5 °C (prueba de la etapa 10, 2026-11-27).
+constexpr uint8_t TIPO_DHT   = 22;
 constexpr uint8_t PIN_BUZZER = 2;        // vía transistor NPN; GPIO2 también es el LED integrado
 
 // LED integrado de la mayoría de DevKit (solo para la etapa 0)

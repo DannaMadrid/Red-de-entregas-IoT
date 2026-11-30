@@ -61,7 +61,7 @@ al inicio de cada `main.cpp`, con comentarios.
 - **DHT22 da error de lectura:** revisen la resistencia pull-up de 10k (si es el sensor suelto)
   y no lean más rápido que cada 2 segundos.
 - **El DHT da valores absurdos (p. ej. 2 °C en un cuarto normal):** el tipo de sensor no coincide.
-  Revisen `TIPO_DHT` en `include/ajustes.h` (`DHT22` o `DHT11`, según el que tengan).
+  Revisen `TIPO_DHT` en `include/pines.h` (`22` o `11`, según el que tengan).
 
 ## 5. Registro de pruebas (para el artículo)
 
