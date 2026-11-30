@@ -49,7 +49,7 @@ Todo se registra en una base de datos y se ve en una aplicación web.
   (perfil ágil: SIGA 0,25 s, VELOCIDAD_60 0,125 s, ZONA_ESCOLAR 0,5 s).
 - Barrera = servo tipo parqueadero: PARE (0°) brazo acostado con la señal sobre la línea; LIBRE (90°) vertical.
 - ESP32 fijo en la bodega (2 protoboards, sin soldar). Display: 7 segmentos de 1 dígito con 74HC595
-  (GPIO 21 datos, 22 reloj, SH_CP y ST_CP unidos), muestra paquetes pendientes. DHT11 + buzzer fijos en la
+  (GPIO 21 datos, 22 reloj, SH_CP y ST_CP unidos), muestra paquetes pendientes. DHT22 (no DHT11: `TIPO_DHT` en pines.h) + buzzer fijos en la
   bodega (cadena de frío). Servo con fuente de 5 V aparte y GND común.
 - Sensores analógicos solo en ADC1 (32–39) porque ADC2 no funciona con WiFi.
 

@@ -48,7 +48,7 @@
 Recorrido recorrido;
 MFRC522 rfid(PIN_RFID_SS, PIN_RFID_RST);
 Servo servo;
-DHT dht(PIN_DHT, DHT11);
+DHT dht(PIN_DHT, TIPO_DHT);  // tipo en pines.h (es un DHT22)
 
 unsigned long secuencia = 0;  // número del último evento desde que arrancó el ESP32 (= seq del enlace)
 bool lluviaForzada = false;   // comando 'l'

@@ -13,7 +13,7 @@ const float UMBRAL_C = 30.0;    // temperatura de "sobrecalentamiento" para la p
 const float HISTERESIS = 1.0;   // evita que la alarma se prenda y apague sin parar
 const bool BUZZER_PASIVO = false;  // si su buzzer solo hace "clic", es pasivo: pongan true
 
-DHT dht(PIN_DHT, DHT11);
+DHT dht(PIN_DHT, TIPO_DHT);  // tipo en pines.h (es un DHT22)
 bool alarma = false;
 unsigned long tLectura = 0, tPitido = 0;
 bool buzzerEncendido = false;
